@@ -142,6 +142,9 @@ export function buildModels<T extends { id: string; [key: string]: any }>(
 			id,
 			name: name as string,
 			reasoning, input, contextWindow: contextWindow as number, maxTokens: maxTokens as number,
+			// OMP doesn't apply Anthropic's catalog rules to custom providers. Use
+			// its custom-endpoint budget so image six doesn't rewrite the prefix.
+			...(input?.includes("image") ? { imageCountBudget: 90 } : {}),
 			...(thinking ? { thinking } : {}),
 			...(thinkingLevelMap ? { thinkingLevelMap } : {}),
 			// OMP's list prices, the same ones every other model's footer and stats use. Your

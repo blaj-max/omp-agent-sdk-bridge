@@ -73,6 +73,18 @@ const providerFor = (binding) => binding.runtime.pendingProviderRegistrations.fi
 const registered = providerFor(parent);
 const model = registry.find("claude-bridge", "claude-haiku-5-5");
 assert.ok(model, "parent can find its Claude model before subagent setup");
+{
+	const { clampProviderContextImages } = await import("@oh-my-pi/pi-coding-agent/session/provider-image-budget");
+	const opus = registry.find("claude-bridge", "claude-opus-5-5");
+	const image = { type: "image", mimeType: "image/png", data: "aW1hZ2U=" };
+	const prompt = { role: "user", content: [image], timestamp: 1 };
+	const screenshots = Array.from({ length: 5 }, (_, i) => ({
+		role: "toolResult", toolCallId: `read-${i}`, toolName: "read", content: [image], isError: false, timestamp: i + 2,
+	}));
+	const history = { messages: [prompt, ...screenshots] };
+	assert.equal(clampProviderContextImages(history, opus).messages[0], prompt,
+		"a sixth image must not evict the original prompt image and invalidate the open query");
+}
 const success = (text) => ({ type: "result", subtype: "success", result: text, usage: { input_tokens: 1, output_tokens: 1 } });
 const assistant = (text) => ({ type: "assistant", message: { content: [{ type: "text", text }] } });
 const overage = { type: "rate_limit_event", rate_limit_info: { status: "allowed", rateLimitType: "five_hour", isUsingOverage: true } };

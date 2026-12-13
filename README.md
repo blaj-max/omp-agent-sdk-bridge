@@ -145,6 +145,7 @@ The bridge writes token counts to `~/.omp/agent/claude-bridge/usage-ledger.jsonl
 - **Stream differences.** The bridge compares each SDK turn's main-loop total with the requests it saw in that turn. A substantial difference is logged as `unattributed`, not as proof that another request ran. The SDK's main-loop total excludes subagent and auxiliary calls; the ledger is not a complete account of Claude's usage.
 - **Footer cache status** is no longer supplied by the bridge. A separate OMP extension can display `cache N%` from normalized conversation usage across every provider; the bridge keeps its miss warnings, ledger and `/claude-usage` report without owning the footer.
 - **`/claude-usage [hours]`** (default 24) shows streamed request counts, SDK turn totals, differences, and the largest cache misses with their causes. `/claude-usage off` closes it.
+  OMP keeps up to 90 images per request, including screenshots returned by tools. Beyond that limit, dropping an older image can cause a cache miss.
 
 Compaction summaries, titles and recaps also report their usage to OMP, so they count in OMP's stats like any other model's calls.
 
