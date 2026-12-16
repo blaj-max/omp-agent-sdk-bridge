@@ -2021,17 +2021,13 @@ function newestHistoryRewrite(messages: Context["messages"]): number {
 }
 
 /** Messages OMP appended during/after this turn's tool results (steers), as content blocks. */
-function steerBlocks(messages: Context["messages"], fromIndex?: number): ContentBlockParam[] | null {
-	let slice: Context["messages"];
-	if (fromIndex !== undefined) {
-		slice = messages.slice(fromIndex).filter((m) => m.role === "user" || m.role === "developer");
-	} else {
-		let i = messages.length;
-		while (i > 0 && (messages[i - 1].role === "user" || messages[i - 1].role === "developer")) i--;
-		slice = messages.slice(i);
-	}
+function toolRoundSteer(messages: Context["messages"], fromIndex: number) {
 	const blocks: ContentBlockParam[] = [];
-	for (const m of slice) {
+	let hasPrompt = false;
+	for (let i = fromIndex; i < messages.length; i++) {
+		const m = messages[i];
+		if (m.role !== "user" && m.role !== "developer") continue;
+		if (m.attribution !== "agent") hasPrompt = true;
 		const content = (m as { content?: unknown }).content;
 		if (typeof content === "string") {
 			if (content.trim()) blocks.push({ type: "text", text: content });
@@ -2044,7 +2040,7 @@ function steerBlocks(messages: Context["messages"], fromIndex?: number): Content
 			}
 		}
 	}
-	return blocks.length ? blocks : null;
+	return blocks.length ? { blocks, hasPrompt } : null;
 }
 
 /**
@@ -2246,10 +2242,9 @@ async function streamOwnedTurn(model: Model<any>, context: Context, options: Sim
 		[thinkingOptions(thinking), thinking.display],
 	);
 	const runningPlan = resultCtx?.modelPlan;
-	const steer = resultCtx ? steerBlocks(context.messages, resultStopIdx + 1) : null;
-	// A tool result alone is not a new user turn. Finish a saved turn at its
-	// original effort; the next prompt can change effort on the same transcript.
-	const deferEffortChange = persistent && !steer;
+	const steer = resultCtx ? toolRoundSteer(context.messages, resultStopIdx + 1) : null;
+	// Forward agent reminders, but don't treat them as a new user turn.
+	const deferEffortChange = persistent && !steer?.hasPrompt;
 	// OMP can rewrite the already-dispatched prefix, including a tool call,
 	// without changing its length or emitting a compaction stamp.
 	const history = context.messages.map(messageFingerprint);
@@ -2283,7 +2278,7 @@ async function streamOwnedTurn(model: Model<any>, context: Context, options: Sim
 		// e.g. "Wait interrupted by message." and went back to waiting.
 		const dispatchEpoch = owner.epoch;
 		const retire = resultCtx.retire;
-		void deliverToolResults(resultCtx, allResults, steer, dispatch).catch((error) => {
+		void deliverToolResults(resultCtx, allResults, steer?.blocks ?? null, dispatch).catch((error) => {
 			if (!resultCtx.activeQuery) return;
 			const sessionEnded = owner.closed || owner.epoch !== dispatchEpoch;
 			const aborted = sessionEnded || resultCtx.aborted || Boolean(options?.signal?.aborted);

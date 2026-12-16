@@ -959,10 +959,16 @@ await startBinding(parent, askContext);
 	const opus = registry.find("claude-bridge", "claude-opus-5-5");
 	assert.ok(opus);
 	const resultMarker = "completed settings-round result";
-	const park = async (options, id) => {
-		messages = async function* () {
+	const park = async (options, id, reminder) => {
+		messages = async function* (_, input) {
 			const { mcpServers } = queries.at(-1).options;
 			yield toolRequest(id);
+			if (reminder) {
+				const { value } = await input.next();
+				assert.deepEqual(value.message.content, reminder.content);
+				void input.next(); // Advancing the SDK reader acknowledges the reminder write.
+				yield { type: "user", isReplay: true, uuid: value.uuid };
+			}
 			const result = await withToolClient(mcpServers["custom-tools"], (client) =>
 				client.callTool({ name: "read", arguments: {} }, undefined, { signal: AbortSignal.timeout(2000) }));
 			yield success(result.content[0]?.text);
@@ -988,6 +994,16 @@ await startBinding(parent, askContext);
 		const mirror = readFileSync(sessionPath(next.resume, options.cwd), "utf8");
 		assert.equal(mirror.split(resultMarker).length, 2);
 		assert.doesNotMatch(mirror, /no tool result recorded/);
+	}
+
+	{
+		const options = { cwd: agentDir, sessionId: "saved-effort-reminder", reasoning: "medium" };
+		const reminder = { role: "developer", attribution: "agent", content: [{ type: "text", text: "10 todo items still open." }], timestamp: 3 };
+		const continuation = await park(options, "toolu_reminder", reminder);
+		continuation.messages.push(reminder);
+		messages = [success("unexpected replacement query")];
+		const answer = await registered.streamSimple(opus, continuation, options).result();
+		assert.equal(answer.content[0]?.text, resultMarker, answer.errorMessage);
 	}
 
 	{
