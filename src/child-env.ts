@@ -62,7 +62,7 @@ function conflictingRoute(name: string, value: string | undefined): boolean {
 	if (name === "ANTHROPIC_BASE_URL") {
 		try { return new URL(value).origin !== "https://api.anthropic.com"; } catch { return true; }
 	}
-	return name.startsWith("CLAUDE_CODE_USE_") ? /^(1|true|yes|on)$/i.test(value) : true;
+	return name.startsWith("CLAUDE_CODE_USE_") || name === "CLAUDE_CODE_SIMPLE" ? /^(1|true|yes|on)$/i.test(value) : true;
 }
 
 /** A native Claude login can omit apiKeySource during SDK initialization. */
