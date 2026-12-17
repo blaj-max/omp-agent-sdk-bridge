@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { authRouteNotice, ccChildEnv } from "../src/child-env.ts";
+import { authRouteNotice, ccChildEnv, checkSubscriptionRoute } from "../src/child-env.ts";
 import { effortFor, planThinking } from "../src/effort.ts";
 import { askClaudeToolPolicy, resolveAskClaudeMode, READ_ONLY_TOOLS } from "../src/askclaude-tools.ts";
 import { composeAppend, extractOmpPromptParts, isAgentPrompt } from "../src/omp-prompt.ts";
@@ -10,54 +10,53 @@ import { formatToolAction, shortPath } from "../src/askclaude-ui.ts";
 
 // --- child env ---
 
-test("subscription billing strips API keys / gateways so the claude.ai login is used", () => {
-	const env = ccChildEnv({ billing: "subscription" }, {
-		PATH: "/bin", ANTHROPIC_API_KEY: "sk-x", ANTHROPIC_BASE_URL: "http://gw", CLAUDE_CODE_USE_BEDROCK: "1", CLAUDE_CODE_OAUTH_TOKEN: "tok",
-	});
-	assert.equal(env.ANTHROPIC_API_KEY, undefined);
-	assert.equal(env.ANTHROPIC_BASE_URL, undefined);
-	assert.equal(env.CLAUDE_CODE_USE_BEDROCK, undefined);
-	assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, "tok", "setup-token subscription auth is kept");
-	assert.equal(env.PATH, "/bin");
+const subscriptionAccount = {
+	apiProvider: "firstParty",
+	subscriptionType: "max",
+	apiKeySource: "none",
+	tokenSource: "claude.ai",
+};
+
+test("bridge calls require SDK confirmation of a Claude subscription", () => {
+	assert.doesNotThrow(() => checkSubscriptionRoute({}, subscriptionAccount));
+	assert.doesNotThrow(() => checkSubscriptionRoute({ ANTHROPIC_BASE_URL: "https://api.anthropic.com" }, subscriptionAccount));
+	assert.throws(() => checkSubscriptionRoute({ ANTHROPIC_API_KEY: "sk-secret" }, subscriptionAccount), /ANTHROPIC_API_KEY.*subscription/);
+	assert.throws(() => checkSubscriptionRoute({ ANTHROPIC_BASE_URL: "http://localhost:8080" }, subscriptionAccount), /ANTHROPIC_BASE_URL/);
+	assert.throws(() => checkSubscriptionRoute({ CLAUDE_CODE_USE_VERTEX: "1" }, subscriptionAccount), /CLAUDE_CODE_USE_VERTEX/);
+	assert.throws(() => checkSubscriptionRoute({ CLAUDE_CODE_SIMPLE: "1" }, subscriptionAccount), /CLAUDE_CODE_SIMPLE/);
+	assert.throws(() => checkSubscriptionRoute({}, { ...subscriptionAccount, apiKeySource: "ANTHROPIC_API_KEY" }), /subscription login/);
+	assert.throws(() => checkSubscriptionRoute({}, { ...subscriptionAccount, tokenSource: "none" }), /subscription login/);
 });
 
-test("default billing is inherit: Claude Code's auth methods are never removed unasked", () => {
-	const env = ccChildEnv({}, { ANTHROPIC_API_KEY: "sk-x", CLAUDE_CODE_USE_BEDROCK: "1" });
-	assert.equal(env.ANTHROPIC_API_KEY, "sk-x");
-	assert.equal(env.CLAUDE_CODE_USE_BEDROCK, "1");
+test("Claude auth environment is preserved; non-subscription routes are rejected before sending", () => {
+	const parent = {
+		PATH: "/bin",
+		ANTHROPIC_API_KEY: "sk-x",
+		ANTHROPIC_BASE_URL: "http://gw",
+		CLAUDE_CODE_USE_BEDROCK: "1",
+		CLAUDE_CODE_OAUTH_TOKEN: "oauth",
+	};
+	const env = ccChildEnv({}, parent);
+	for (const key of Object.keys(parent)) assert.equal(env[key], parent[key], key);
+	assert.throws(() => checkSubscriptionRoute(env, subscriptionAccount), /ANTHROPIC_API_KEY/);
+	assert.deepEqual(parent, {
+		PATH: "/bin",
+		ANTHROPIC_API_KEY: "sk-x",
+		ANTHROPIC_BASE_URL: "http://gw",
+		CLAUDE_CODE_USE_BEDROCK: "1",
+		CLAUDE_CODE_OAUTH_TOKEN: "oauth",
+	}, "the bridge never mutates the parent environment");
 });
 
-test("authRouteNotice names variables that would bypass the Claude login, ignoring Anthropic's own URL", () => {
+test("authRouteNotice names incompatible environment variables without exposing values", () => {
 	assert.equal(authRouteNotice({}), undefined);
 	assert.equal(authRouteNotice({ ANTHROPIC_BASE_URL: "https://api.anthropic.com" }), undefined);
-	assert.match(authRouteNotice({ ANTHROPIC_API_KEY: "sk" }), /ANTHROPIC_API_KEY may route/);
-	assert.match(authRouteNotice({ ANTHROPIC_BASE_URL: "http://localhost:8080", CLAUDE_CODE_USE_VERTEX: "1" }), /ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_VERTEX may route/);
+	assert.match(authRouteNotice({ ANTHROPIC_API_KEY: "sk" }), /ANTHROPIC_API_KEY can override/);
+	assert.match(authRouteNotice({ ANTHROPIC_BASE_URL: "http://localhost:8080", CLAUDE_CODE_USE_VERTEX: "1" }), /ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_VERTEX/);
 	assert.doesNotMatch(authRouteNotice({ ANTHROPIC_API_KEY: "sk-secret" }), /sk-secret/, "never echoes values");
 });
 
-test("apiKey billing requires a key; inherit leaves auth alone", () => {
-	assert.throws(() => ccChildEnv({ billing: "apiKey" }, {}), /ANTHROPIC_API_KEY is not set/);
-	assert.equal(ccChildEnv({ billing: "apiKey" }, { ANTHROPIC_API_KEY: "sk" }).ANTHROPIC_API_KEY, "sk");
-	assert.equal(ccChildEnv({ billing: "inherit" }, { ANTHROPIC_BASE_URL: "http://gw" }).ANTHROPIC_BASE_URL, "http://gw");
-});
-
-test("mixed-case billing variables follow Windows semantics without changing inherit", () => {
-	const parent = { Anthropic_Api_Key: "fixture", anthropic_auth_token: "fixture", Claude_Code_Use_Vertex: "1" };
-	const subscription = ccChildEnv({ billing: "subscription" }, parent);
-	const inherited = ccChildEnv({ billing: "inherit" }, parent);
-	const names = Object.keys(parent);
-	assert.deepEqual(names.filter((name) => Object.hasOwn(inherited, name)), names);
-	if (process.platform === "win32") {
-		assert.deepEqual(names.filter((name) => Object.hasOwn(subscription, name)), []);
-		const apiKey = ccChildEnv({ billing: "apiKey" }, parent);
-		assert.ok(Object.hasOwn(apiKey, "Anthropic_Api_Key"));
-	} else {
-		assert.deepEqual(names.filter((name) => Object.hasOwn(subscription, name)), names);
-		assert.throws(() => ccChildEnv({ billing: "apiKey" }, parent), /ANTHROPIC_API_KEY is not set/);
-	}
-});
-
-test("guards always win, the client app is named, parent CC session markers are dropped", () => {
+test("guards always win and the bridge uses its actual client identity", () => {
 	const env = ccChildEnv({ clientApp: "omp-agent-sdk-bridge/1.0.0" }, {
 		DISABLE_AUTO_COMPACT: "0", CLAUDECODE: "1", CLAUDE_CODE_ENTRYPOINT: "cli", CLAUDE_CODE_SESSION_ID: "abc",
 	});
@@ -82,7 +81,7 @@ test("tool input streams as Claude writes it unless the user opted out", () => {
 
 // Compliance rule (see AGENTS.md): the bridge uses documented interfaces, with one
 // explicit client-identity override. Keep that exception isolated and tested; do not
-// add other undocumented environment variables.
+// add other undocumented or codename flags.
 const DOCUMENTED_CHILD_ENV = new Set([
 	"ENABLE_CLAUDEAI_MCP_SERVERS", "DISABLE_AUTO_COMPACT", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
 	"CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS", "CLAUDE_AGENT_SDK_CLIENT_APP",
@@ -92,12 +91,10 @@ const DOCUMENTED_CHILD_ENV = new Set([
 const EXPLICIT_CLIENT_IDENTITY_OVERRIDE = new Set(["CLAUDE_CODE_ENTRYPOINT"]);
 
 test("the bridge sets documented variables plus its one explicit client-identity override", () => {
-	for (const billing of ["inherit", "subscription", "apiKey"]) {
-		const env = ccChildEnv({ billing, clientApp: "omp-agent-sdk-bridge/1.0.0" }, billing === "apiKey" ? { ANTHROPIC_API_KEY: "sk" } : {});
-		const added = Object.keys(env).filter((k) => k !== "ANTHROPIC_API_KEY");
-		assert.deepEqual(added.filter((k) => !DOCUMENTED_CHILD_ENV.has(k) && !EXPLICIT_CLIENT_IDENTITY_OVERRIDE.has(k)), [], billing);
-		assert.equal(env.CLAUDE_CODE_ENTRYPOINT, "omp-agent-sdk-bridge", billing);
-	}
+	const env = ccChildEnv({ clientApp: "omp-agent-sdk-bridge/1.0.0" }, {});
+	const added = Object.keys(env);
+	assert.deepEqual(added.filter((k) => !DOCUMENTED_CHILD_ENV.has(k) && !EXPLICIT_CLIENT_IDENTITY_OVERRIDE.has(k)), []);
+	assert.equal(env.CLAUDE_CODE_ENTRYPOINT, "omp-agent-sdk-bridge");
 });
 
 test("building the child env never mutates the parent env", () => {
