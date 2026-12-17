@@ -8,24 +8,20 @@ import { idleWarmWorthIt, subscriptionWarmingAction, warmDelayMs } from "../src/
 const idle = { warmCost: 0.0178, missCost: 0.4267, continuationProbability: 0.15, action: "stop" };
 
 test("on a Claude plan, a refresh worth more than it costs is sent despite OMP's dollar floor", () => {
-	assert.equal(subscriptionWarmingAction(idle, true), "warm");
-});
-
-test("on an API key, OMP's own decision stands", () => {
-	assert.equal(subscriptionWarmingAction(idle, false), undefined);
+	assert.equal(subscriptionWarmingAction(idle), "warm");
 });
 
 test("a refresh that costs at least as much as it is expected to save stays stopped", () => {
-	assert.equal(subscriptionWarmingAction({ ...idle, warmCost: 0.07 }, true), undefined);
-	assert.equal(subscriptionWarmingAction({ ...idle, continuationProbability: 0.01 }, true), undefined);
-	assert.equal(subscriptionWarmingAction({ ...idle, missCost: 2, warmCost: 1, continuationProbability: 0.5 }, true), undefined);
+	assert.equal(subscriptionWarmingAction({ ...idle, warmCost: 0.07 }), undefined);
+	assert.equal(subscriptionWarmingAction({ ...idle, continuationProbability: 0.01 }), undefined);
+	assert.equal(subscriptionWarmingAction({ ...idle, missCost: 2, warmCost: 1, continuationProbability: 0.5 }), undefined);
 });
 
 test("OMP's 'warm' and 'compact' stand, and missing economics are left alone", () => {
-	assert.equal(subscriptionWarmingAction({ ...idle, action: "warm" }, true), undefined);
-	assert.equal(subscriptionWarmingAction({ ...idle, action: "compact" }, true), undefined);
-	assert.equal(subscriptionWarmingAction({ ...idle, missCost: 0, warmCost: 0 }, true), undefined);
-	assert.equal(subscriptionWarmingAction({ ...idle, missCost: Number.NaN }, true), undefined);
+	assert.equal(subscriptionWarmingAction({ ...idle, action: "warm" }), undefined);
+	assert.equal(subscriptionWarmingAction({ ...idle, action: "compact" }), undefined);
+	assert.equal(subscriptionWarmingAction({ ...idle, missCost: 0, warmCost: 0 }), undefined);
+	assert.equal(subscriptionWarmingAction({ ...idle, missCost: Number.NaN }), undefined);
 });
 
 // The bridge's own idle refreshes (OMP 19.5+) reuse OMP's economics: an idle
