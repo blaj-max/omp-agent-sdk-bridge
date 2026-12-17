@@ -3201,8 +3201,8 @@ export default async function (pi: ExtensionAPI) {
 		if (ctx.model?.provider !== PROVIDER_ID || event.action === "compact") return undefined;
 		const recipe = ctx.sessionManager?.getSessionFile() ? readyWarmRecipe(owner, ctx.model) : undefined;
 		if (!recipe || event.method === "prewarm") return event.action === "warm" ? { action: "stop" } : undefined;
-		const action = subscriptionWarmingAction(event,
-			ctx.isIdle() && providerSettings.cacheWarming !== "omp");
+		const action = ctx.isIdle() && providerSettings.cacheWarming !== "omp"
+			? subscriptionWarmingAction(event) : undefined;
 		debug(`cache-warm decision: omp=${event.action} bridge=${action ?? "-"} p=${event.continuationProbability} miss=$${event.missCost.toFixed(4)} warm=$${event.warmCost.toFixed(4)}`);
 		return action ? { action } : undefined;
 	});
