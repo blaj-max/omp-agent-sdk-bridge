@@ -198,7 +198,7 @@ function startQuery(args: Parameters<typeof query>[0]): StartedQuery {
 	const gated = async function* () {
 		// A transport may pull synchronously inside query(), before ready is assigned.
 		await Promise.resolve();
-		await ready;
+		if (!await ready.catch(() => false)) return;
 		if (typeof input === "string") yield userMessage(input);
 		else yield* input;
 	};
