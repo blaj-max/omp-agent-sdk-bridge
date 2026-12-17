@@ -10,6 +10,7 @@
 
 import type { PromptCacheTtl } from "./child-env.js";
 import { getPluginSettings } from "@oh-my-pi/pi-coding-agent/extensibility/plugins";
+import { homedir } from "node:os";
 import type { AskClaudeMode } from "./askclaude-tools.js";
 import type { ContextWindowMode } from "./models.js";
 import { CONFIG_DIR_NAME, getAgentDir } from "@oh-my-pi/pi-utils";
@@ -209,7 +210,7 @@ export async function loadConfig(
 	if (cwd !== undefined && project.provider) {
 		console.error(`claude-bridge: ignoring "provider" in ${join(cwd, CONFIG_DIR_NAME, "claude-bridge.json")}; provider settings are global-only`);
 	}
-	const storedSettings = pluginSettings ?? await getPluginSettings(PLUGIN_SETTINGS_NAME, cwd ?? process.cwd()).catch((error) => {
+	const storedSettings = pluginSettings ?? await getPluginSettings(PLUGIN_SETTINGS_NAME, homedir()).catch((error) => {
 		console.error(`claude-bridge: could not read OMP plugin settings; using defaults (${String(error)})`);
 		return {};
 	});
