@@ -1,8 +1,8 @@
 {
 	"name": "omp-agent-sdk-bridge",
-	"version": "0.11.9",
+	"version": "0.12.0",
 	"private": false,
-	"description": "Oh My Pi extension that runs Claude Code (via the official Claude Agent SDK) as an OMP model provider, forwarding OMP's persona, skills and context, with switchable 1M / 200K windows and an AskClaude delegation tool.",
+	"description": "Oh My Pi extension that runs Claude Code through the official Agent SDK using the user's Claude subscription login, with OMP settings, per-model 1M / 200K windows and an AskClaude delegation tool.",
 	"keywords": [
 		"omp-package",
 		"oh-my-pi",
@@ -106,13 +106,20 @@
 			},
 			"promptCacheTtl": {
 				"type": "enum",
-				"values": ["5m", "1h", "default"],
+				"values": [
+					"5m",
+					"1h",
+					"default"
+				],
 				"default": "5m",
 				"description": "Prompt-cache lifetime. 5m is the lower-cost default; 1h is useful for long idle gaps."
 			},
 			"plan": {
 				"type": "enum",
-				"values": ["pro", "max"],
+				"values": [
+					"pro",
+					"max"
+				],
 				"default": "pro",
 				"description": "Your Claude plan, used when deciding which 1M context variants are available by default."
 			},
