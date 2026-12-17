@@ -18,7 +18,11 @@ process.env.CLAUDE_BRIDGE_DEBUG = "1";
 process.env.CLAUDE_BRIDGE_DEBUG_PATH = debugPath;
 delete process.env.CLAUDE_BRIDGE_CLI_DEBUG;
 let messages = [];
-let accountInfo = {};
+const subscriptionAccount = {
+	apiProvider: "firstParty", apiKeySource: "none", tokenSource: "claude.ai",
+	email: "contract@example.invalid", subscriptionType: "Max",
+};
+let accountInfo = subscriptionAccount;
 let eagerPrompt = false;
 const queries = [];
 mock.module("@anthropic-ai/claude-agent-sdk", () => ({
@@ -1485,7 +1489,7 @@ console.log("ok   AskClaude uses the destination workspace policy after /move wi
 	} finally {
 		old.resolve(undefined);
 		process.env.CLAUDE_CONFIG_DIR = firstDir;
-		accountInfo = {};
+		accountInfo = subscriptionAccount;
 	}
 }
 console.log("ok   Usage uses each query’s own identity and keeps Claude configuration directories separate");
@@ -1991,7 +1995,7 @@ realWarmer: {
 	const configPath = join(process.env.PI_CODING_AGENT_DIR, "claude-bridge.json");
 	const originalConfig = readFileSync(configPath, "utf8");
 	const originalAccount = accountInfo;
-	writeFileSync(configPath, JSON.stringify({ ...JSON.parse(originalConfig), provider: { billing: "subscription" } }));
+	writeFileSync(configPath, originalConfig);
 	accountInfo = { apiProvider: "firstParty", subscriptionType: "max", tokenSource: "claude.ai" };
 	const binding = await bind();
 	const manager = SessionManager.create(agentDir, join(agentDir, "journal-real-warmer"));
