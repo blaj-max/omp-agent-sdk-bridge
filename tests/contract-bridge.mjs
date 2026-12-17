@@ -2163,7 +2163,7 @@ if (!ompWarmsBridge) {
 	const configPath = join(process.env.PI_CODING_AGENT_DIR, "claude-bridge.json");
 	const originalConfig = readFileSync(configPath, "utf8");
 	const originalAccount = accountInfo;
-	writeFileSync(configPath, JSON.stringify({ ...JSON.parse(originalConfig), provider: { billing: "subscription" } }));
+	writeFileSync(configPath, originalConfig);
 	accountInfo = { apiProvider: "firstParty", subscriptionType: "max", tokenSource: "claude.ai" };
 	const ledgerPath = join(process.env.PI_CODING_AGENT_DIR, "claude-bridge", "usage-ledger.jsonl");
 	const warmRows = () => readFileSync(ledgerPath, "utf8").trim().split("\n").map(JSON.parse).filter(row => row.kind === "warm");
