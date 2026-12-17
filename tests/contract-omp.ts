@@ -53,10 +53,10 @@ try {
 	const { loadConfig } = await import("../src/config.ts");
 	const origError = console.error;
 	console.error = () => {};
-	const config = loadConfig(join(agentDir, "proj"));
+	const config = await loadConfig(join(agentDir, "proj"));
 	console.error = origError;
 	check("project file cannot set provider settings",
-		config.provider?.pathToClaudeCodeExecutable === undefined && config.provider?.billing === undefined && config.provider?.plan === "max",
+		config.provider?.pathToClaudeCodeExecutable === undefined && config.provider?.plan === "max",
 		JSON.stringify(config.provider));
 	check("project file cannot widen AskClaude to full mode", config.askClaude?.defaultMode === "read", JSON.stringify(config.askClaude));
 	check("project file can still set harmless AskClaude fields", config.askClaude?.label === "Project label");
@@ -124,14 +124,11 @@ try {
 		const env = { SystemRoot: process.env.SystemRoot, Anthropic_Api_Key: "fixture", Claude_Code_Use_Vertex: "1" };
 		const probe = `
 			const keys = Object.keys(process.env).map((name) => name.toUpperCase());
-			const expected = process.argv[1] !== "subscription";
-			process.exit(keys.includes("ANTHROPIC_API_KEY") === expected &&
-				keys.includes("CLAUDE_CODE_USE_VERTEX") === expected ? 0 : 1);
+			process.exit(keys.includes("ANTHROPIC_API_KEY") && keys.includes("CLAUDE_CODE_USE_VERTEX") &&
+				process.env.CLAUDE_CODE_ENTRYPOINT === "omp-agent-sdk-bridge" ? 0 : 1);
 		`;
-		for (const billing of ["subscription", "apiKey", "inherit"] as const) {
-			const child = Bun.spawnSync([process.execPath, "-e", probe, billing], { env: ccChildEnv({ billing }, env) });
-			check(`Windows ${billing} delivers the expected billing variable names to a child`, child.exitCode === 0);
-		}
+		const child = Bun.spawnSync([process.execPath, "-e", probe], { env: ccChildEnv({}, env) });
+		check("Windows preserves Claude auth env names and sets the bridge entrypoint", child.exitCode === 0);
 	}
 } catch (e) {
 	check("contract run", false, String((e as Error)?.stack ?? e));
