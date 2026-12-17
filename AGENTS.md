@@ -19,9 +19,12 @@ process or billing:
 
 1. **Unmodified binary.** Claude Code runs exactly as Anthropic publishes it. No
    patching, wrapping or replacing it, and no binary-level tricks.
-2. **Never restrict its auth.** No default may remove, disable or restrict an
-   authentication method built into Claude Code. `billing: "subscription"` stays an
-   explicit opt-in, and the default (`inherit`) passes the environment through.
+2. **Do not alter Claude Code authentication.** Never delete, rewrite, read or store
+   inherited credential variables or saved login files. This bridge is subscription-only:
+   every prompt must wait for Agent SDK account metadata confirming a first-party Claude
+   subscription. If an API key or alternate route is active, fail before sending the
+   prompt; do not silently switch billing. API-key workflows belong to OMP's native
+   Anthropic provider, not this bridge.
 3. **Never touch credentials.** Don't read, store, forward, log or proxy claude.ai
    tokens or API keys. Login happens only through Claude Code's own flow, and the
    bridge never offers a claude.ai login of its own.
@@ -44,10 +47,11 @@ process or billing:
    is a host-application identity, not a prompt rewrite; document that Anthropic has
    not confirmed the effect of custom labels. If a request is classified as Extra
    Usage, report it and stop unless the user opted in with `allowExtraUsage`.
-7. **Personal, ordinary use.** The subscription route is for one person's own
-   interactive work. Don't add features that serve other people's requests through it,
-   resell or proxy access, or run unattended (scheduled jobs, always-on agents, large
-   fleets). Those go through `billing: "apiKey"`, and the docs must say so.
+7. **Personal, ordinary use.** This bridge is for one person's own local, interactive
+   work using that person's existing Claude Code login. Don't add features that serve
+   other people's requests through it, resell or proxy access, or run unattended
+   (scheduled jobs, always-on agents, large fleets). Use OMP's native Anthropic provider
+   with an API key for those workflows.
 8. **No training on outputs.** Nothing in the bridge collects Claude's outputs for
    training or fine-tuning a model.
 9. **Branding.** "Claude Code" and "Anthropic" never appear in product, feature or
