@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { QueryMeter, detectMiss, formatReport, parseLedger, summarizeLedger } from "../src/usage-ledger.ts";
+import { QueryMeter, detectMiss, formatReport, formatUsageNotes, parseLedger, summarizeLedger } from "../src/usage-ledger.ts";
 
 const FP = { system: "s1", tools: "t1", thinking: "k1" };
 const prev = (over = {}) => ({ endedAt: 1_000_000, prompt: 100_000, model: "claude-opus-5-5", fingerprint: FP, ...over });
@@ -138,6 +138,20 @@ test("the summary counts only conversation requests in the hit rate and splits e
 	assert.equal(s.misses.length, 1);
 	assert.equal(s.expectedMisses.length, 1);
 	assert.equal(s.lostTokens, 90);
+});
+
+test("usage notes summarize bridge requests, cache hit rate and unexpected misses", () => {
+	const summary = summarizeLedger([
+		{ ts: 1, kind: "turn", model: "claude-opus-5-5", input: 100, cacheRead: 900, cacheWrite: 100, output: 20,
+			miss: { lost: 80, cause: "system prompt changed", expected: false } },
+		{ ts: 2, kind: "askclaude", model: "claude-sonnet-5-5", input: 30, cacheRead: 70, cacheWrite: 0, output: 10 },
+		{ ts: 3, kind: "warm", model: "claude-opus-5-5", input: 10, cacheRead: 100, cacheWrite: 0, output: 1 },
+	]);
+	const notes = formatUsageNotes(summary, 24);
+	assert.match(notes[0], /last 24h: 1 conversation requests, 1 cache refreshes, 1 AskClaude calls/);
+	assert.match(notes[1], /100 input, 900 cache read, 100 cache write, 20 output/);
+	assert.match(notes[2], /90\.0%/);
+	assert.match(notes[3], /1 misses, 80 tokens; largest: 80 on claude-opus-5-5 \(system prompt changed\)/);
 });
 
 test("the ledger keeps generation order, filters by time, and skips torn lines", () => {
