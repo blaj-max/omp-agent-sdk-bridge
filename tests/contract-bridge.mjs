@@ -1466,6 +1466,8 @@ console.log("ok   AskClaude uses the destination workspace policy after /move wi
 		const report = await registered.usage.fetchUsage();
 		assert.equal(report?.metadata.email, email);
 		assert.deepEqual(report?.limits.map((l) => [l.label, l.amount.usedFraction]), rows);
+		assert.ok(report?.notes?.some((note) => note.startsWith("Bridge activity, last 24h:")),
+			"the local bridge ledger is included in OMP's native /usage report");
 	};
 	try {
 		accountInfo = firstInfo;
