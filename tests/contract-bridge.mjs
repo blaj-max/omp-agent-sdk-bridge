@@ -33,7 +33,7 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
 		const input = typeof prompt === "string" ? undefined : prompt[Symbol.asyncIterator]();
 		const batch = typeof messages === "function" ? messages(closed.promise, input) : messages;
 		const profile = accountInfo;
-		const call = { options, closed: false, delivered: [], input: prompt, settings: [] };
+		const call = { options, closed: false, delivered: [], input: undefined, sourcePrompt: prompt, settings: [] };
 		const pull = async () => {
 			if (input) call.input = (await input.next()).value?.message.content;
 		};
