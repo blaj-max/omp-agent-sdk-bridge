@@ -43,14 +43,19 @@ test("effective window leaves Claude Code's blocking margin (977K on 1M, 177K on
 	assert.equal(effectiveWindow(200_000, 8_000), 189_000);
 });
 
-test("auto: models with 1M included on every plan get a single 1M entry under the plain name", () => {
+test("auto: models with both runtimes expose labelled 1M and 200K entries", () => {
 	const m = byId(settings());
-	assert.equal(m["claude-opus-5-5"].contextWindow, ONE_M);
-	assert.equal(m["claude-opus-5-5"].name, "Claude Opus 5.5");
-	assert.equal(m["claude-fable-5-1"].contextWindow, ONE_M);
-	assert.equal(m["claude-sonnet-5-5"].contextWindow, ONE_M);
-	for (const id of ["claude-opus-5-5", "claude-fable-5-1", "claude-sonnet-5-5"]) {
-		assert.ok(!m[`${id}-200k`], `${id} has no 200K duplicate`);
+	for (const [id, name] of [
+		["claude-opus-5-5", "Claude Opus 5.5"],
+		["claude-fable-5-1", "Claude Fable 5.1"],
+		["claude-sonnet-5-5", "Claude Sonnet 5.5"],
+		["claude-future-9", "Claude Future 9"],
+	]) {
+		assert.equal(m[id].contextWindow, ONE_M, `${id} keeps 1M as the automatic default`);
+		assert.equal(m[id].name, `${name} (1M)`);
+		assert.equal(m[`${id}-200k`].contextWindow, TWO_K);
+		assert.equal(m[`${id}-200k`].name, `${name} (200K)`);
+		assert.equal(claudeCodeModelId({ id: `${id}-200k` }, settings()), id);
 	}
 });
 
@@ -74,15 +79,17 @@ test("auto: plan-gated models follow plan / extra usage", () => {
 	assert.equal(byId(settings())["claude-haiku-4-5"].name, "Claude Haiku 4.5", "a 200K-only model is unlabelled too");
 });
 
-test("auto: a new model the catalog lists at 1M gets a single 1M entry without being measured", () => {
+test("a new model the catalog lists at 1M gets both variants; 1M remains the automatic default", () => {
 	const m = byId(settings());
 	assert.equal(m["claude-future-9"].contextWindow, ONE_M);
-	assert.equal(m["claude-future-9"].name, "Claude Future 9");
-	assert.ok(!m["claude-future-9-1m"] && !m["claude-future-9-200k"], "no second entry");
+	assert.equal(m["claude-future-9"].name, "Claude Future 9 (1M)");
+	assert.equal(m["claude-future-9-200k"].contextWindow, TWO_K);
 	assert.equal(claudeCodeModelId({ id: "claude-future-9" }, settings(), 1_000_000), "claude-future-9[1m]");
-	// Escape hatch if Claude Code turns out not to serve it at 1M.
+	assert.equal(claudeCodeModelId({ id: "claude-future-9-200k" }, settings(), 1_000_000), "claude-future-9");
+	// Escape hatch changes the default, not availability of the other picker entry.
 	const pinned = settings("auto", { forceTwoHundredK: ["claude-future-9"] });
 	assert.equal(byId(pinned)["claude-future-9"].contextWindow, TWO_K);
+	assert.equal(byId(pinned)["claude-future-9-1m"].contextWindow, ONE_M);
 	assert.equal(claudeCodeModelId({ id: "claude-future-9" }, pinned, 1_000_000), "claude-future-9");
 });
 
@@ -92,10 +99,11 @@ test("a 200K-only model has no 1M variant", () => {
 	assert.ok(!m["claude-haiku-4-5-1m"]);
 });
 
-test("contextWindow 200k makes 200K the default everywhere; plan-gated models keep their 1M entry", () => {
+test("contextWindow 200k changes the default but keeps both variants selectable", () => {
 	const m = byId(settings("200k"));
 	assert.equal(m["claude-opus-5-5"].contextWindow, TWO_K);
-	assert.ok(!m["claude-opus-5-5-1m"], "1M-everywhere models stay a single entry");
+	assert.equal(m["claude-opus-5-5"].name, "Claude Opus 5.5 (200K)");
+	assert.equal(m["claude-opus-5-5-1m"].contextWindow, ONE_M);
 	assert.equal(claudeCodeModelId({ id: "claude-opus-5-5" }, settings("200k")), "claude-opus-5-5");
 	assert.equal(m["claude-opus-4-6"].contextWindow, TWO_K);
 	assert.equal(m["claude-opus-4-6-1m"].contextWindow, ONE_M);
@@ -103,16 +111,20 @@ test("contextWindow 200k makes 200K the default everywhere; plan-gated models ke
 	assert.equal(m["claude-opus-4-7"].contextWindow, ONE_M);
 });
 
-test("forceTwoHundredK pins one model without touching others", () => {
+test("forceTwoHundredK changes the default while preserving both variants", () => {
 	const s = settings("auto", { forceTwoHundredK: ["claude-sonnet-5-5"] });
 	const m = byId(s);
 	assert.equal(m["claude-sonnet-5-5"].contextWindow, TWO_K);
+	assert.equal(m["claude-sonnet-5-5-1m"].contextWindow, ONE_M);
 	assert.equal(claudeCodeModelId({ id: "claude-sonnet-5-5" }, s), "claude-sonnet-5-5");
 	assert.equal(m["claude-opus-5-5"].contextWindow, ONE_M);
+	assert.equal(m["claude-opus-5-5-200k"].contextWindow, TWO_K);
 });
 
 test("suffixed variant ids map to the matching runtime", () => {
 	assert.equal(claudeCodeModelId({ id: "claude-opus-5-5" }, settings()), "claude-opus-5-5[1m]");
+	assert.equal(claudeCodeModelId({ id: "claude-opus-5-5-200k" }, settings()), "claude-opus-5-5");
+	assert.equal(claudeCodeModelId({ id: "claude-opus-5-5-1m" }, settings()), "claude-opus-5-5[1m]");
 	assert.equal(claudeCodeModelId({ id: "claude-opus-4-6-1m" }, settings()), "claude-opus-4-6[1m]");
 	assert.equal(claudeCodeModelId({ id: "claude-opus-4-6" }, settings()), "claude-opus-4-6");
 	assert.throws(() => claudeCodeModelId({ id: "claude-opus-4-7-200k" }, settings()), /no Claude Code runtime/);
