@@ -1,6 +1,5 @@
 {
   "provider": {
-    "billing": "inherit",
     "allowExtraUsage": false,
     "plan": "pro",
     "contextWindow": "auto",
