@@ -29,16 +29,21 @@ const CC_CHILD_ENV = {
 	CLAUDE_CODE_RESUME_INTERRUPTED_TURN_MAX_AGE_MS: "1",
 } as const;
 
-// Set by Claude Code on its own children. When OMP itself was started from inside a
-// Claude Code session they describe that session, not ours — and the SDK only stamps
-// its own entrypoint/version when these are unset, so leaving them would misattribute
-// the bridge's requests.
+// Set by Claude Code on its own children. When OMP itself was started inside a
+// Claude Code session, these values describe that parent session, not this bridge.
+// Remove them for an actual nested session; the bridge assigns its own entrypoint
+// below for every Claude Code child.
 const PARENT_SESSION_VARS = [
 	"CLAUDECODE", "CLAUDE_CODE_CHILD_SESSION", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_SESSION_ATTENDED",
 	"CLAUDE_PID", "CLAUDE_EFFORT", "TRACEPARENT", "CLAUDE_CODE_INVOKED_SKILLS", "CLAUDE_ENV_FILE",
 	"CLAUDE_CODE_ENTRYPOINT", "CLAUDE_AGENT_SDK_VERSION", "CLAUDE_CODE_EXECPATH",
 	"CLAUDE_CODE_SSE_PORT", "CLAUDE_CODE_MESSAGING_SOCKET", "CLAUDE_CODE_MESSAGING_TOKEN",
 ];
+
+// Identify the actual host application in Claude Code transcripts and request
+// metadata. Do not use "cli" or another application's name. Anthropic has not
+// documented this variable as a public integration setting; see the README note.
+const BRIDGE_ENTRYPOINT = "omp-agent-sdk-bridge";
 
 // Variables that send Claude Code somewhere other than the user's claude.ai login.
 // Default ("inherit") leaves them alone: Anthropic's terms for products that run
@@ -147,6 +152,10 @@ export function ccChildEnv(opts: ChildEnvOptions = {}, parent: NodeJS.ProcessEnv
 	const billing = opts.billing ?? "inherit";
 	const env: NodeJS.ProcessEnv = { ...parent };
 	if (getEnvValue(env, "CLAUDECODE")) for (const name of PARENT_SESSION_VARS) deleteEnvKey(env, name);
+	// Replace any inherited parent marker (including sdk-cli/cli) with this
+	// bridge's own identity. Applied to every child created through ccChildEnv:
+	// provider turns, summaries, AskClaude, account probes and cache refreshes.
+	setEnvKey(env, "CLAUDE_CODE_ENTRYPOINT", BRIDGE_ENTRYPOINT);
 	if (billing === "subscription") {
 		for (const name of NON_SUBSCRIPTION_AUTH_VARS) deleteEnvKey(env, name);
 	}

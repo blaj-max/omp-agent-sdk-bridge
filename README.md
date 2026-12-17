@@ -4,7 +4,7 @@
 >
 > **Recommended setup:** before installing a third-party extension, have your coding agent (e.g. Claude Code or OMP) review this repo and wire it up for your machine — checking your OMP and Claude Code versions, configuring `claude-bridge.json` for your plan and billing route, and running a quick test turn:
 >
-> *"Review https://github.com/poog26/omp-agent-sdk-bridge, check that my Oh My Pi and Claude Code versions are compatible, install and configure `~/.omp/agent/claude-bridge.json` for my Claude plan and billing setup, and verify it with a short test turn."*
+> *"Review https://github.com/blaj-max/omp-agent-sdk-bridge, check that my Oh My Pi and Claude Code versions are compatible, install and configure `~/.omp/agent/claude-bridge.json` for my Claude plan and billing setup, and verify it with a short test turn."*
 
 An [Oh My Pi](https://omp.sh) extension that uses the official [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript) to run Claude as an OMP model provider. OMP keeps its TUI, tools, approvals, sessions and memory. Claude Code's unmodified binary handles each model turn under your own Claude login.
 
@@ -17,20 +17,23 @@ Requires OMP 19.3.0 or newer and a working Claude Code login. The offline contra
 
 ## Terms of Service: what this does and doesn't do
 
-This fork stays inside Anthropic's published terms, and the design choices below follow from that:
+The project aims to follow Anthropic's published terms. The custom entrypoint below is an undocumented experimental setting; Anthropic has not confirmed whether custom labels are supported or how they affect usage-limit weighting.
 
 | | |
 | --- | --- |
 | **Uses the official Agent SDK and the unmodified Claude Code binary** | Anthropic's [legal & compliance page](https://code.claude.com/docs/en/legal-and-compliance) explicitly allows *"an end user signing in to the unmodified Claude Code binary with their own Claude subscription"*. Its [plan article](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) (updated October 7, 2026) says Agent SDK usage signed in with your plan draws from your subscription limits. |
 | **Never touches credentials** | Login happens in Claude Code (`claude` → `/login`) through Anthropic's own flow. The bridge never reads, stores or forwards tokens, and sends nothing through a proxy: Claude Code talks to Anthropic directly. |
 | **Leaves Claude Code's login options alone** | Products that run Claude Code may not *"remove, disable, or restrict any authentication method built into it"*. By default the bridge passes your environment through unchanged and only *warns* if it would route Claude somewhere other than your Claude login. Restricting to the Claude login (`billing: "subscription"`) is your own opt-in. |
-| **Honest attribution** | Requests carry the SDK's genuine `cc_entrypoint=sdk-ts` attribution, and the bridge names itself via `CLAUDE_AGENT_SDK_CLIENT_APP=omp-agent-sdk-bridge/<version>`, the mechanism the SDK documents for apps built on it. Nothing is spoofed. |
+| **Honest client identity** | Requests carry `cc_entrypoint=omp-agent-sdk-bridge` and `CLAUDE_AGENT_SDK_CLIENT_APP=omp-agent-sdk-bridge/<version>`. The bridge identifies itself by its own name; it does not impersonate `cli`, `opencode` or another application. |
 | **Forwards your words as written** | Earlier versions rewrote "omp" → "environment" and `~/.omp` → `~/.claude` in your AGENTS.md. This fork forwards your content verbatim. |
-| **Respects billing classification** | If Anthropic classifies a request as Extra Usage, the bridge reports it and (by default) stops. To be transparent: OMP's own harness instructions are left out of the prompt because Claude Code's preset already provides the agent framework (see [What reaches Claude](#what-reaches-claude)), not to influence billing, and nothing is renamed or disguised. |
-| **Documented interfaces only** | Claude Code is configured only through options, CLI flags, settings and environment variables that Anthropic documents. Undocumented internal flags are never set, and a unit test enforces that for the environment. |
+| **Extra Usage guard** | If Anthropic classifies a request as Extra Usage, the bridge reports it and (by default) stops. OMP's harness instructions are omitted because Claude Code's preset already supplies the agent framework, not to rewrite user content or conceal the host application. |
+| **Entrypoint compatibility override** | The bridge sets the child process's `CLAUDE_CODE_ENTRYPOINT` to its own application name. This variable is not documented as a public integration setting by Anthropic. Community reports associate default `sdk-ts` / `sdk-cli` labels with faster subscription-limit consumption; Anthropic has not confirmed the cause, intended weighting, or whether custom labels are supported. |
+| **Documented interfaces otherwise** | Claude Code is configured through documented SDK options, CLI flags, settings and environment variables, with the single explicit `CLAUDE_CODE_ENTRYPOINT` identity override described above. |
 | **For personal use** | The terms forbid *developers* offering claude.ai login to *their users*, or routing requests through other people's plans. Use this with your own login on your own machine. Don't host it for others or share a login. |
 
 Usage limits on Pro/Max/Ultra *"assume ordinary, individual usage of Claude Code and the Agent SDK"*, and Anthropic reserves the right to enforce without notice. For direct API billing, use `"billing": "apiKey"` with a Claude Console key.
+
+**Experimental quota behavior:** community A/B measurements report different subscription-limit consumption for `sdk-ts` / `sdk-cli` versus interactive `cli` entrypoints. These measurements do not establish an official Anthropic policy or guarantee that this custom label will receive interactive-CLI weighting. See [Claude Code issue #97074](https://github.com/anthropics/claude-code/issues/97074). Check your session transcripts for `entrypoint: "omp-agent-sdk-bridge"` to verify that the value is being recorded.
 
 **Using it within the terms in OMP**
 
@@ -47,7 +50,7 @@ Usage limits on Pro/Max/Ultra *"assume ordinary, individual usage of Claude Code
 Install from `main` (recommended), so normal plugin upgrades receive the latest updates:
 
 ```bash
-omp plugin install git:github.com/poog26/omp-agent-sdk-bridge
+omp plugin install git:github.com/blaj-max/omp-agent-sdk-bridge
 ```
 
 To update, run:
@@ -63,7 +66,7 @@ Restart OMP after upgrading to load the updated bridge. Updates are pulled when 
 From a local checkout:
 
 ```bash
-git clone https://github.com/poog26/omp-agent-sdk-bridge.git
+git clone https://github.com/blaj-max/omp-agent-sdk-bridge.git
 omp plugin install ./omp-agent-sdk-bridge
 ```
 

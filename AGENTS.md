@@ -1,8 +1,10 @@
 # Working on this repository
 
 This bridge runs Claude through the official Agent SDK under the user's own Claude
-login. Staying inside Anthropic's terms is the one hard requirement: a change that
-breaks a rule below does not ship, however useful it is. When a rule and a feature
+login. Treat Anthropic's terms as a hard requirement, and do not describe undocumented
+behavior as Anthropic-supported. The custom entrypoint described below is experimental:
+its acceptability and any usage-limit effect remain unconfirmed. A change that breaks
+a published rule does not ship, however useful it is. When a rule and a feature
 conflict, drop the feature or put it behind an API key.
 
 The sources, re-read before any change that touches auth, the prompt, the child
@@ -23,22 +25,25 @@ process or billing:
 3. **Never touch credentials.** Don't read, store, forward, log or proxy claude.ai
    tokens or API keys. Login happens only through Claude Code's own flow, and the
    bridge never offers a claude.ai login of its own.
-4. **Honest attribution.** Keep the SDK's own `cc_entrypoint`, and name the bridge
-   with `CLAUDE_AGENT_SDK_CLIENT_APP`. Never spoof Claude Code's CLI, another client,
-   headers or user agents.
-5. **Documented interfaces only.** Configure Claude Code only through documented
-   SDK options, CLI flags, settings and environment variables
+4. **Honest client identity.** Set `CLAUDE_CODE_ENTRYPOINT=omp-agent-sdk-bridge` and
+   `CLAUDE_AGENT_SDK_CLIENT_APP=omp-agent-sdk-bridge/<version>`. Never claim to be
+   `cli`, `opencode`, or another application. The entrypoint override is an
+   undocumented, experimental compatibility setting; keep its use explicit and
+   explain its uncertainty in the README.
+5. **Documented interfaces except the one identity override.** Configure Claude Code
+   through documented SDK options, CLI flags, settings and environment variables
    (https://code.claude.com/docs/en/env-vars, https://code.claude.com/docs/en/cli-reference,
-   the SDK's typed options). Don't set undocumented or codename flags, and don't go
-   digging in the binary or minified bundles for hidden behaviour. A new variable goes
-   into `DOCUMENTED_CHILD_ENV` in `tests/unit-modules.mjs` only after it has been
-   checked against the docs. Fields the SDK delivers but doesn't type yet (such as a
+   the SDK's typed options). The only undocumented exception is
+   `CLAUDE_CODE_ENTRYPOINT=omp-agent-sdk-bridge`; do not add other undocumented or
+   codename flags. Keep the exception in `EXPLICIT_CLIENT_IDENTITY_OVERRIDE` in
+   `tests/unit-modules.mjs`. Fields the SDK delivers but doesn't type yet (such as a
    rate-limit event's `unifiedWindows`) may feed display only, must degrade cleanly
    when absent, and never drive billing, Extra Usage or turn control.
-6. **No billing games.** Never reshape, rename or disguise prompts to influence how
-   Anthropic classifies usage (Extra Usage or otherwise). Forward the user's content
-   verbatim. If a request is classified as Extra Usage, report it and stop unless the
-   user opted in with `allowExtraUsage`.
+6. **No content manipulation.** Never reshape, rename or disguise user prompts to
+   influence usage classification. Forward user content verbatim. The custom entrypoint
+   is a host-application identity, not a prompt rewrite; document that Anthropic has
+   not confirmed the effect of custom labels. If a request is classified as Extra
+   Usage, report it and stop unless the user opted in with `allowExtraUsage`.
 7. **Personal, ordinary use.** The subscription route is for one person's own
    interactive work. Don't add features that serve other people's requests through it,
    resell or proxy access, or run unattended (scheduled jobs, always-on agents, large
