@@ -43,7 +43,7 @@ import { cacheReadableAt } from "./cache-settle.js";
 import { buildUsageReport, recordUsageObservation } from "./usage-report.js";
 import { buildActionSummary, type ToolCallState } from "./askclaude-ui.js";
 import { explainRateLimitFailure, isExtraUsage, isPlanLimitMessage, newRateLimitTracker, nextRateLimitStop, rateLimitNotice } from "./rate-limit.js";
-import { QueryMeter, detectMiss, formatReport, formatTokens, promptTokens, summarizeLedger, tokensFromReport, type Fingerprint, type LedgerEntry, type PrevCall, type SyncPath } from "./usage-ledger.js";
+import { QueryMeter, detectMiss, formatUsageNotes, promptTokens, summarizeLedger, tokensFromReport, type Fingerprint, type LedgerEntry, type PrevCall, type SyncPath } from "./usage-ledger.js";
 import { appendLedger, readLedger, readUsageState, updateUsageState } from "./usage-storage.js";
 
 // OMP 19.2 replaced pi-tui: `Text` is gone and renderers return rows objects instead.
@@ -3209,25 +3209,7 @@ export default async function (pi: ExtensionAPI) {
 	pi.on("session_compact", (event) => markRebuild(`session_compact:fromExtension=${event.fromExtension}`));
 	pi.on("session_tree", () => markRebuild("session_tree"));
 
-	// /claude-usage [hours]: what the bridge spent from the ledger, with any cache misses
-	// or usage Claude Code reported that the bridge never saw.
-	pi.registerCommand("claude-usage", {
-		description: "Claude bridge usage and cache misses: /claude-usage [hours] | off",
-		handler: async (args, ctx) => {
-			const arg = args.trim();
-			if (arg === "off") {
-				ctx.ui.setWidget("claude-bridge-usage", undefined);
-				return;
-			}
-			const hours = Number(arg) > 0 ? Number(arg) : 24;
-			try {
-				const summary = summarizeLedger(readLedger(LEDGER_PATH, Date.now() - hours * 3_600_000));
-				ctx.ui.setWidget("claude-bridge-usage", [...formatReport(summary, hours, LEDGER_PATH), "  (/claude-usage off to close)"]);
-			} catch (error) {
-				ctx.ui.notify(`Claude bridge: could not read usage ledger (${errorMessage(error)})`, "warning");
-			}
-		},
-	});
+
 
 	// --- Provider ---
 	//
@@ -3245,8 +3227,19 @@ export default async function (pi: ExtensionAPI) {
 		usage: {
 			id: PROVIDER_ID,
 			fetchUsage: async () => {
-				try { return buildUsageReport(PROVIDER_ID, await readUsageState(usageStatePath(process.env, owner.ctx?.cwd))); }
-				catch { return null; }
+				try {
+					const report = buildUsageReport(PROVIDER_ID, await readUsageState(usageStatePath(process.env, owner.ctx?.cwd)));
+					const ledger = summarizeLedger(readLedger(LEDGER_PATH, Date.now() - 24 * 3_600_000));
+					const notes = formatUsageNotes(ledger, 24);
+					if (!report && notes.length === 0) return null;
+					return {
+						provider: PROVIDER_ID,
+						fetchedAt: Date.now(),
+						limits: report?.limits ?? [],
+						...(report?.metadata ? { metadata: report.metadata } : {}),
+						notes: [...(report?.notes ?? []), ...notes],
+					};
+				} catch { return null; }
 			},
 		},
 	});
