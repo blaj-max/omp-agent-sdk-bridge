@@ -3,10 +3,10 @@
 //   global:  <agentDir>/claude-bridge.json      (~/.omp/agent/claude-bridge.json)
 //   project: <cwd>/.omp/claude-bridge.json      (askClaude settings only)
 //
-// `provider` is read from the global file only. It decides which executable runs,
-// how requests are billed and which Claude Code hooks fire, so a cloned repository
-// must not be able to set it. Missing or unparseable files are ignored (error on
-// console.error) so the extension always starts.
+// `provider` is read from the global file only. It controls the local Claude executable,
+// context defaults and Claude Code hooks, so a cloned repository cannot change it.
+// Subscription auth is mandatory and is not configurable. Missing or unparseable files
+// are ignored (error on console.error) so the extension always starts.
 
 import type { PromptCacheTtl } from "./child-env.js";
 import { getPluginSettings } from "@oh-my-pi/pi-coding-agent/extensibility/plugins";
@@ -72,7 +72,7 @@ export interface Config {
 		 * writes cost 2x input against 1.25x for 5m; reads cost the same.
 		 */
 		promptCacheTtl?: PromptCacheTtl;
-		/** Use the Claude-plan break-even rule, or keep OMP's own rule on all billing routes. */
+		/** Use the Claude-plan break-even rule, or keep OMP's own dollar threshold. */
 		cacheWarming?: "subscription" | "omp";
 		/** Path to the claude binary when the SDK's bundled one can't run. */
 		pathToClaudeCodeExecutable?: string;
@@ -111,6 +111,10 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 	const a = config.askClaude === undefined || isSection(config.askClaude) ? config.askClaude ?? {} : {};
 	if (config.provider !== undefined && p !== config.provider) warn("claude-bridge: invalid provider: expected an object, using defaults");
 	if (config.askClaude !== undefined && a !== config.askClaude) warn("claude-bridge: invalid askClaude: expected an object, using defaults");
+	if (p && typeof p === "object" && "billing" in p) {
+		warn("claude-bridge: provider.billing is no longer supported; this bridge now requires a Claude subscription login");
+		delete (p as Record<string, unknown>).billing;
+	}
 	for (const key of ["excludeModels", "forceTwoHundredK"] as const) {
 		const value = p[key];
 		if (value !== undefined && !(Array.isArray(value) && value.every((item) => typeof item === "string"))) {
