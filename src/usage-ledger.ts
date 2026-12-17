@@ -295,12 +295,12 @@ export function formatUsageNotes(summary: LedgerSummary, hours: number): string[
 		unattributed: "stream difference",
 	};
 	const detailLabels: Partial<Record<CallKind, string>> = {
-		turn: "Conversation",
-		"turn-summary": "Conversation total",
+		turn: "Conversation requests",
+		"turn-summary": "Conversation totals",
 		"one-shot": "One-shot requests",
-		warm: "Cache refreshes",
-		askclaude: "AskClaude",
-		unattributed: "Stream difference",
+		warm: "Cache refresh requests",
+		askclaude: "AskClaude calls",
+		unattributed: "Stream differences",
 	};
 	const entries = Object.entries(summary.byKind) as [CallKind, KindTotals][];
 	for (const [kind, totals] of entries) {
@@ -312,10 +312,8 @@ export function formatUsageNotes(summary: LedgerSummary, hours: number): string[
 	const notes = [`Bridge activity, last ${hours}h: ${parts.join(", ")}.`];
 	for (const [kind, totals] of entries) {
 		const label = detailLabels[kind] ?? kind;
-		const unit = kind === "turn" || kind === "warm" || kind === "one-shot" ? "requests" :
-			kind === "unattributed" ? "difference" : kind === "turn-summary" ? "totals" : "calls";
 		notes.push(
-			`${label} (${totals.records} ${unit}): ${formatTokens(totals.input)} input, ${formatTokens(totals.cacheRead)} cache read, ${formatTokens(totals.cacheWrite)} cache write, ${formatTokens(totals.output)} output.`,
+			`${label} (${totals.records}): ${formatTokens(totals.input)} input, ${formatTokens(totals.cacheRead)} cache read, ${formatTokens(totals.cacheWrite)} cache write, ${formatTokens(totals.output)} output.`,
 		);
 	}
 	if (summary.hitRate !== undefined) notes.push(`Conversation cache hit rate: ${(summary.hitRate * 100).toFixed(1)}%.`);
