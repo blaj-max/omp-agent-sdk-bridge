@@ -43,11 +43,9 @@ const PARENT_SESSION_VARS = [
 // documented this variable as a public integration setting; see the README note.
 const BRIDGE_ENTRYPOINT = "omp-agent-sdk-bridge";
 
-// Variables that send Claude Code somewhere other than the user's claude.ai login.
-// Default ("inherit") leaves them alone: Anthropic's terms for products that run
-// Claude Code forbid removing or restricting any of its built-in auth methods, so the
-// bridge only *reports* them (authRouteNotice). "subscription" removes them, as the
-// user's own explicit choice.
+// Environment variables that can divert Claude Code away from the saved Claude
+// subscription. The bridge never deletes these or edits Claude's auth config;
+// checkSubscriptionRoute() refuses to send a prompt when one is active.
 const ROUTE_VARS = [
 	"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
 	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
