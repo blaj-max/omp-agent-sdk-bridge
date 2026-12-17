@@ -348,7 +348,8 @@ test("Windows child env handles mixed-case parent session vars, guards, and opt-
 	const byUpper = (name) => keys.filter((k) => k.toUpperCase() === name);
 	assert.deepEqual(byUpper("CLAUDECODE"), []);
 	assert.deepEqual(byUpper("TRACEPARENT"), []);
-	assert.deepEqual(byUpper("CLAUDE_CODE_ENTRYPOINT"), []);
+	assert.deepEqual(byUpper("CLAUDE_CODE_ENTRYPOINT"), ["CLAUDE_CODE_ENTRYPOINT"]);
+	assert.equal(env.CLAUDE_CODE_ENTRYPOINT, "omp-agent-sdk-bridge");
 	assert.deepEqual(byUpper("DISABLE_AUTO_COMPACT"), ["DISABLE_AUTO_COMPACT"]);
 	assert.equal(env.DISABLE_AUTO_COMPACT, "1");
 	assert.deepEqual(byUpper("ENABLE_CLAUDEAI_MCP_SERVERS"), ["ENABLE_CLAUDEAI_MCP_SERVERS"]);
