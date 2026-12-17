@@ -109,16 +109,6 @@ export function authRouteNotice(env: NodeJS.ProcessEnv = process.env): string | 
 	return `claude-bridge: ${found.join(", ")} can override your saved Claude subscription login. This provider will refuse to send prompts until the conflicting environment settings are removed.`;
 }
 
-function findEnvKey(env: NodeJS.ProcessEnv, name: string): string | undefined {
-	if (process.platform !== "win32") return Object.hasOwn(env, name) ? name : undefined;
-	const upper = name.toUpperCase();
-	let found: string | undefined;
-	for (const key in env) {
-		if (key.toUpperCase() === upper && (found === undefined || key < found)) found = key;
-	}
-	return found;
-}
-
 function getEnvValue(env: NodeJS.ProcessEnv, name: string): string | undefined {
 	if (process.platform !== "win32") return env[name];
 	const upper = name.toUpperCase();
