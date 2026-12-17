@@ -6,7 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.11.9] - 2026-12-17
+
 ### Changed
+- Set Claude Code child requests to the self-identifying `omp-agent-sdk-bridge` entrypoint, replacing inherited parent values and the SDK's `sdk-ts` default. The custom entrypoint is experimental and not documented as a public Anthropic integration setting.
 - Updated development and CI to OMP 19.7.0 and Claude Agent SDK 0.3.350.
 - Updated for OMP 19.6.1 and Claude Agent SDK 0.3.347 (Claude Code 2.1.347); development and CI now run against them.
 - Updated for OMP 19.4.11 and Claude Agent SDK 0.3.341 (Claude Code 2.1.341); development and CI now run against them. SDK 0.3.341 also fixes Auto-Learn capture forks (`forkSession` + `resumeSessionAt`) failing for a message from before a Claude Code compaction.
