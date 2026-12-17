@@ -8,7 +8,8 @@
 // must not be able to set it. Missing or unparseable files are ignored (error on
 // console.error) so the extension always starts.
 
-import type { BillingMode, PromptCacheTtl } from "./child-env.js";
+import type { PromptCacheTtl } from "./child-env.js";
+import { getPluginSettings } from "@oh-my-pi/pi-coding-agent/extensibility/plugins";
 import type { AskClaudeMode } from "./askclaude-tools.js";
 import type { ContextWindowMode } from "./models.js";
 import { CONFIG_DIR_NAME, getAgentDir } from "@oh-my-pi/pi-utils";
@@ -40,8 +41,6 @@ export interface Config {
 		forward?: ForwardSettings;
 	};
 	provider?: {
-		/** "inherit" (default): Claude Code picks its login as usual; "subscription": claude.ai login only; "apiKey": ANTHROPIC_API_KEY. */
-		billing?: BillingMode;
 		/** Keep going when a request is billed to Extra Usage. Default false: the turn stops. */
 		allowExtraUsage?: boolean;
 		/** "max" enables Opus 4.6 at 1M by default. */
@@ -79,7 +78,6 @@ export interface Config {
 	};
 }
 
-const BILLING_MODES = new Set(["subscription", "apiKey", "inherit"]);
 const CACHE_TTLS = new Set(["5m", "1h", "default"]);
 const WINDOW_MODES = new Set(["auto", "1m", "200k"]);
 const ASK_MODES = new Set(["read", "none", "full"]);
@@ -144,10 +142,6 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 			p[key] = fallback;
 		}
 	}
-	if (p.billing !== undefined && !BILLING_MODES.has(p.billing)) {
-		warn('claude-bridge: invalid provider.billing, using "inherit"');
-		delete p.billing;
-	}
 	if (p.contextWindow !== undefined && !WINDOW_MODES.has(p.contextWindow)) {
 		warn('claude-bridge: invalid provider.contextWindow, using "auto"');
 		delete p.contextWindow;
@@ -197,13 +191,36 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 	return { askClaude: a, provider: p };
 }
 
-export function loadConfig(cwd: string | undefined, globalPath: string = globalConfigPath()): Config {
+const PLUGIN_SETTINGS_NAME = "omp-agent-sdk-bridge";
+const UI_PROVIDER_KEYS = ["allowExtraUsage", "promptCacheTtl", "plan", "longContextExtraUsage"] as const;
+
+/**
+ * OMP's native Settings → Plugins editor stores these common provider controls in
+ * the plugin lockfile. The JSON file remains available for advanced options and
+ * backwards compatibility, but the native UI wins when a value has been set there.
+ */
+export async function loadConfig(
+	cwd: string | undefined,
+	globalPath: string = globalConfigPath(),
+	pluginSettings?: Record<string, unknown>,
+): Promise<Config> {
 	const global = tryParseJson(globalPath);
 	const project = cwd === undefined ? {} : tryParseJson(join(cwd, CONFIG_DIR_NAME, "claude-bridge.json"));
 	if (cwd !== undefined && project.provider) {
 		console.error(`claude-bridge: ignoring "provider" in ${join(cwd, CONFIG_DIR_NAME, "claude-bridge.json")}; provider settings are global-only`);
 	}
-	const validatedGlobal = validateConfig(global);
+	const storedSettings = pluginSettings ?? await getPluginSettings(PLUGIN_SETTINGS_NAME, cwd ?? process.cwd()).catch((error) => {
+		console.error(`claude-bridge: could not read OMP plugin settings; using defaults (${String(error)})`);
+		return {};
+	});
+	const uiProvider: Record<string, unknown> = {};
+	for (const key of UI_PROVIDER_KEYS) {
+		if (Object.hasOwn(storedSettings, key)) uiProvider[key] = storedSettings[key];
+	}
+	const validatedGlobal = validateConfig({
+		...global,
+		provider: { ...global.provider, ...uiProvider },
+	});
 	const validatedProject = validateConfig({ askClaude: project.askClaude });
 	return validateConfig({
 		askClaude: narrowOnly(validatedGlobal.askClaude, validatedProject.askClaude),
