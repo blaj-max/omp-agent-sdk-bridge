@@ -283,6 +283,47 @@ export function formatTokens(n: number): string {
 	return String(n);
 }
 
+/** Compact notes for OMP's native /usage dashboard; no separate widget or command. */
+export function formatUsageNotes(summary: LedgerSummary, hours: number): string[] {
+	const parts: string[] = [];
+	const labels: Partial<Record<CallKind, string>> = {
+		turn: "conversation requests",
+		"turn-summary": "conversation totals",
+		"one-shot": "one-shot requests",
+		warm: "cache refreshes",
+		askclaude: "AskClaude calls",
+		unattributed: "stream differences",
+	};
+	for (const [kind, totals] of Object.entries(summary.byKind) as [CallKind, KindTotals][]) {
+		const label = labels[kind] ?? kind;
+		parts.push(`${totals.records} ${label}`);
+	}
+	if (!parts.length) return [];
+
+	const notes = [`Bridge activity, last ${hours}h: ${parts.join(", ")}.`];
+	const turns = summary.byKind.turn;
+	if (turns) {
+		notes.push(
+			`Conversation tokens: ${formatTokens(turns.input)} input, ${formatTokens(turns.cacheRead)} cache read, ${formatTokens(turns.cacheWrite)} cache write, ${formatTokens(turns.output)} output.`,
+		);
+	}
+	if (summary.hitRate !== undefined) notes.push(`Conversation cache hit rate: ${(summary.hitRate * 100).toFixed(1)}%.`);
+	if (summary.misses.length) {
+		const worst = [...summary.misses].sort((a, b) => b.miss!.lost - a.miss!.lost)[0]!;
+		notes.push(
+			`Unexpected cache rewrites: ${summary.misses.length} misses, ${formatTokens(summary.lostTokens)} tokens; largest: ${formatTokens(worst.miss!.lost)} on ${worst.model} (${worst.miss!.cause}).`,
+		);
+	}
+	if (summary.expectedMisses.length) {
+		const lost = summary.expectedMisses.reduce((sum, entry) => sum + entry.miss!.lost, 0);
+		notes.push(`Expected rewrites after compaction or /tree: ${summary.expectedMisses.length}, ${formatTokens(lost)} tokens.`);
+	}
+	if (summary.byKind.unattributed) {
+		notes.push("Stream differences are SDK main-loop totals that did not match streamed request totals, not additional request counts.");
+	}
+	return notes;
+}
+
 const KIND_LABELS: Record<CallKind, string> = {
 	turn: "conversation",
 	"turn-summary": "conversation total",
