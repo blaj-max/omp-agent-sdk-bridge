@@ -742,7 +742,7 @@ async function runCacheWarm(
 				maxTurns: 1,
 				...makeCliDebugOptions("cache-warm"),
 			},
-		}, undefined);
+		});
 		sdkQuery = started.sdkQuery;
 		if (signal?.aborted || cancelled) cancel();
 		await started.ready;
@@ -3202,7 +3202,7 @@ export default async function (pi: ExtensionAPI) {
 		const recipe = ctx.sessionManager?.getSessionFile() ? readyWarmRecipe(owner, ctx.model) : undefined;
 		if (!recipe || event.method === "prewarm") return event.action === "warm" ? { action: "stop" } : undefined;
 		const action = subscriptionWarmingAction(event,
-			ctx.isIdle() && providerSettings.cacheWarming !== "omp" && recipe.onSubscription);
+			ctx.isIdle() && providerSettings.cacheWarming !== "omp");
 		debug(`cache-warm decision: omp=${event.action} bridge=${action ?? "-"} p=${event.continuationProbability} miss=$${event.missCost.toFixed(4)} warm=$${event.warmCost.toFixed(4)}`);
 		return action ? { action } : undefined;
 	});
