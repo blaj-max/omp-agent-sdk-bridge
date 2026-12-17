@@ -150,7 +150,7 @@ test("usage notes summarize bridge requests, cache hit rate and unexpected misse
 	const notes = formatUsageNotes(summary, 24);
 	assert.match(notes[0], /last 24h: 1 conversation request, 1 AskClaude call, 1 cache refresh/);
 	assert.match(notes[1], /100 input, 900 cache read, 100 cache write, 20 output/);
-	assert.match(notes[2], /90\.0%/);
+	assert.match(notes[2], /81\.8%/);
 	assert.match(notes[3], /1 misses, 80 tokens; largest: 80 on claude-opus-5-5 \(system prompt changed\)/);
 });
 
