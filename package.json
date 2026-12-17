@@ -97,6 +97,30 @@
 	"omp": {
 		"extensions": [
 			"./src/index.ts"
-		]
+		],
+		"settings": {
+			"allowExtraUsage": {
+				"type": "boolean",
+				"default": false,
+				"description": "Allow requests to continue using paid Extra Usage after your included Claude limit is reached."
+			},
+			"promptCacheTtl": {
+				"type": "enum",
+				"values": ["5m", "1h", "default"],
+				"default": "5m",
+				"description": "Prompt-cache lifetime. 5m is the lower-cost default; 1h is useful for long idle gaps."
+			},
+			"plan": {
+				"type": "enum",
+				"values": ["pro", "max"],
+				"default": "pro",
+				"description": "Your Claude plan, used when deciding which 1M context variants are available by default."
+			},
+			"longContextExtraUsage": {
+				"type": "boolean",
+				"default": false,
+				"description": "Offer 1M variants for Opus 4.6 and Sonnet 4.6 on Pro, where 1M context may use Extra Usage."
+			}
+		}
 	}
 }
