@@ -287,16 +287,16 @@ export function formatTokens(n: number): string {
 export function formatUsageNotes(summary: LedgerSummary, hours: number): string[] {
 	const parts: string[] = [];
 	const labels: Partial<Record<CallKind, string>> = {
-		turn: "conversation requests",
-		"turn-summary": "conversation totals",
-		"one-shot": "one-shot requests",
-		warm: "cache refreshes",
-		askclaude: "AskClaude calls",
-		unattributed: "stream differences",
+		turn: "conversation request",
+		"turn-summary": "conversation total",
+		"one-shot": "one-shot request",
+		warm: "cache refresh",
+		askclaude: "AskClaude call",
+		unattributed: "stream difference",
 	};
 	for (const [kind, totals] of Object.entries(summary.byKind) as [CallKind, KindTotals][]) {
 		const label = labels[kind] ?? kind;
-		parts.push(`${totals.records} ${label}`);
+		parts.push(`${totals.records} ${label}${totals.records === 1 ? "" : "s"}`);
 	}
 	if (!parts.length) return [];
 
