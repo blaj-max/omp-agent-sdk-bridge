@@ -1,16 +1,15 @@
 # omp-agent-sdk-bridge
 
-> **Actively maintained fork** of [DevVig/omp-claude-bridge](https://github.com/DevVig/omp-claude-bridge). Made for OMP 19.7.0 (works with 19.3.0+) and the current Claude Agent SDK, with prompt-caching, security, billing, and compliance fixes — see the [CHANGELOG](CHANGELOG.md).
+> **Actively maintained fork** of [DevVig/omp-claude-bridge](https://github.com/DevVig/omp-claude-bridge). Made for OMP 19.7.0 (works with 19.3.0+) and the current Claude Agent SDK, with subscription-only auth validation, prompt-cache optimizations, session reuse and usage diagnostics. See the [CHANGELOG](CHANGELOG.md).
 >
-> **Recommended setup:** before installing a third-party extension, have your coding agent (e.g. Claude Code or OMP) review this repo and wire it up for your machine — checking your OMP and Claude Code versions, configuring `claude-bridge.json` for your plan and billing route, and running a quick test turn:
->
-> *"Review https://github.com/blaj-max/omp-agent-sdk-bridge, check that my Oh My Pi and Claude Code versions are compatible, install and configure `~/.omp/agent/claude-bridge.json` for my Claude plan and billing setup, and verify it with a short test turn."*
+> Common settings live in OMP's native **Settings → Plugins → omp-agent-sdk-bridge → Configure** screen. You do not need to edit JSON or use OMP's Anthropic `/login` for this integration.
 
 An [Oh My Pi](https://omp.sh) extension that uses the official [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript) to run Claude as an OMP model provider. OMP keeps its TUI, tools, approvals, sessions and memory. Claude Code's unmodified binary handles each model turn under your own Claude login.
 
 - **Claude in `/model`**: every Claude model in OMP's Anthropic catalog appears automatically (Fable, Opus, Sonnet, Haiku), including new ones from OMP's daily catalog refresh, at 1M wherever your plan includes it.
 - **Your OMP setup reaches Claude**: your `PERSONALITY.md`, skills, rules, AGENTS.md/context files and `APPEND_SYSTEM.md` are forwarded verbatim.
-- **Billing guardrails**: explicit billing modes check the SDK's reported route before sending your prompt, and the bridge stops on an Extra Usage event unless you opt in.
+- **Subscription-only authentication**: every Claude request waits for the Agent SDK to confirm your existing Claude subscription login before forwarding the prompt. API-key and gateway routes are rejected, not silently used.
+- **Extra Usage guard**: included usage exhaustion stops by default; Extra Usage is an explicit toggle in OMP's plugin settings.
 - **AskClaude tool**: when another provider is active, delegate a review or question to Claude (read-only by default).
 
 Requires OMP 19.3.0 or newer and a working Claude Code login. The offline contract suite runs against OMP 19.7.0; the previously advertised 18.15 release lacks required extension APIs.
@@ -23,7 +22,7 @@ The project aims to follow Anthropic's published terms. The custom entrypoint be
 | --- | --- |
 | **Uses the official Agent SDK and the unmodified Claude Code binary** | Anthropic's [legal & compliance page](https://code.claude.com/docs/en/legal-and-compliance) explicitly allows *"an end user signing in to the unmodified Claude Code binary with their own Claude subscription"*. Its [plan article](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) (updated October 7, 2026) says Agent SDK usage signed in with your plan draws from your subscription limits. |
 | **Never touches credentials** | Login happens in Claude Code (`claude` → `/login`) through Anthropic's own flow. The bridge never reads, stores or forwards tokens, and sends nothing through a proxy: Claude Code talks to Anthropic directly. |
-| **Leaves Claude Code's login options alone** | Products that run Claude Code may not *"remove, disable, or restrict any authentication method built into it"*. By default the bridge passes your environment through unchanged and only *warns* if it would route Claude somewhere other than your Claude login. Restricting to the Claude login (`billing: "subscription"`) is your own opt-in. |
+| **Does not modify Claude Code authentication** | The bridge does not delete credentials or strip authentication variables from Claude Code's environment. It only forwards prompts after SDK metadata confirms a first-party Claude subscription. If an API key or alternate gateway is active, it refuses the request. Use OMP's native Anthropic provider for API-key usage. |
 | **Honest client identity** | Requests carry `cc_entrypoint=omp-agent-sdk-bridge` and `CLAUDE_AGENT_SDK_CLIENT_APP=omp-agent-sdk-bridge/<version>`. The bridge identifies itself by its own name; it does not impersonate `cli`, `opencode` or another application. |
 | **Forwards your words as written** | Earlier versions rewrote "omp" → "environment" and `~/.omp` → `~/.claude` in your AGENTS.md. This fork forwards your content verbatim. |
 | **Extra Usage guard** | If Anthropic classifies a request as Extra Usage, the bridge reports it and (by default) stops. OMP's harness instructions are omitted because Claude Code's preset already supplies the agent framework, not to rewrite user content or conceal the host application. |
@@ -31,15 +30,15 @@ The project aims to follow Anthropic's published terms. The custom entrypoint be
 | **Documented interfaces otherwise** | Claude Code is configured through documented SDK options, CLI flags, settings and environment variables, with the single explicit `CLAUDE_CODE_ENTRYPOINT` identity override described above. |
 | **For personal use** | The terms forbid *developers* offering claude.ai login to *their users*, or routing requests through other people's plans. Use this with your own login on your own machine. Don't host it for others or share a login. |
 
-Usage limits on Pro/Max/Ultra *"assume ordinary, individual usage of Claude Code and the Agent SDK"*, and Anthropic reserves the right to enforce without notice. For direct API billing, use `"billing": "apiKey"` with a Claude Console key.
+Usage limits on Pro/Max/Ultra *"assume ordinary, individual usage of Claude Code and the Agent SDK"*. This fork is intended for your own local, interactive use with your own Claude login. It does not implement a hosted login, share credentials or provide an API-key billing mode. For API-key usage, use OMP's native Anthropic provider.
 
 **Experimental quota behavior:** community A/B measurements report different subscription-limit consumption for `sdk-ts` / `sdk-cli` versus interactive `cli` entrypoints. These measurements do not establish an official Anthropic policy or guarantee that this custom label will receive interactive-CLI weighting. See [Claude Code issue #97074](https://github.com/anthropics/claude-code/issues/97074). Check your session transcripts for `entrypoint: "omp-agent-sdk-bridge"` to verify that the value is being recorded.
 
 **Using it within the terms in OMP**
 
-- **Don't log in to OMP's built-in `anthropic` provider with your Claude Pro/Max account** (OMP's `/login` → Anthropic). That gives a third-party app your claude.ai token, which is exactly what the terms prohibit. Use the `claude-bridge/…` models; they go through Claude Code's own login.
+- Log in to Claude Code itself once using your own account (`claude auth login`, or `claude` then `/login`). The bridge reuses that saved login through the unmodified Claude Code binary. It does not have a separate OMP login flow.
 - Use your own Claude login, on your own machine, for your own work. Don't share the login or run the bridge for other people.
-- Keep unattended automation off your subscription. Scheduled or always-on agents, and large subagent fleets running while you're away, are where *"ordinary, individual usage"* ends; use an API key (`billing: "apiKey"`) for that.
+- Keep unattended automation and shared workloads off this subscription-only bridge. For those workloads, use OMP's native Anthropic provider with an API key under the key owner's agreement.
 - OMP's background roles (`modelRoles` such as `smol`) are fine on `claude-bridge/…` models as far as the terms go: they serve your own interactive work, the way Claude Code uses a small model for titles and summaries. They do count against your plan limits and add a few seconds per call while Claude Code starts, so a cheap, fast model is usually the better pick for them.
 - Your prompts remain subject to Anthropic's [Usage Policy](https://www.anthropic.com/legal/aup), as they would be in Claude Code.
 - Don't use Claude's outputs to train or fine-tune a model (the Usage Policy effective November 12, 2026 forbids it without Anthropic's authorization, and the Consumer Terms already did). Keeping them in a memory or notes system is fine; turning them into a training set is not.
@@ -124,19 +123,19 @@ Kept **out** of bridge turns by default, because OMP owns these:
 
 ## Billing and limits
 
-- `provider.billing: "inherit"` (default) leaves Claude Code's authentication environment alone. If known API key, custom endpoint or cloud-provider variables are set, the bridge warns that they may affect billing.
-- `provider.billing: "subscription"` removes known competing route variables from the child environment. The bridge sends the prompt only if the SDK reports its first-party backend, a subscription, and no API key. `provider.billing: "apiKey"` requires a Claude Console key in `ANTHROPIC_API_KEY` and checks that the SDK reports that source on its first-party backend. Conflicting or missing metadata stops the request. This check is based on what the SDK reports, not an invoice or a guarantee about endpoint changes the SDK doesn't report.
+- **Subscription-only route.** Every provider turn, AskClaude request, one-shot summary and cache refresh waits for the Agent SDK's account metadata. The prompt is released only when the SDK reports a first-party Claude subscription. If an API key, custom endpoint, cloud-provider route or OAuth-disabling environment flag is active, the bridge stops before sending the prompt. It does not delete or rewrite those environment variables.
+- OMP's native Anthropic provider remains the API-key route. There is intentionally no API-key or `inherit` billing mode in this bridge.
 - Rate-limit toasts at 80%+ of a window (5-hour / weekly), with the real reset time.
 - **OMP's Usage panel** (`/usage`, `omp usage`) shows the limits Claude Code reported for the current `CLAUDE_CONFIG_DIR`. Each window comes from a query whose own account metadata matches the label; if the SDK cannot identify a subscription, the panel marks the account unknown. No credential reads or usage polling.
 - **Cost shown in the footer and stats** is an *API-equivalent estimate*: each turn's tokens priced at OMP's list prices for the Claude model, the same way OMP prices every other model. Your Claude plan doesn't bill per token, so this is what the usage would cost on the API, not a charge. Cache writes are priced at the 5-minute or 1-hour rate Claude Code reports.
-- **Extra Usage guard**: when a request is billed to Extra Usage, the bridge says so and stops the turn. Set `provider.allowExtraUsage: true` to continue on Extra Usage. For a plan-limit stop, OMP gets the reset time reported for that query, when available; it does not use saved `/usage` figures to decide when to retry. A credit requirement needs a billing action, not a timed retry.
+- **Extra Usage guard**: when a request is billed to Extra Usage, the bridge says so and stops the turn. Enable **Allow Extra Usage** in the plugin settings to continue. It is off by default. For a plan-limit stop, OMP gets the reset time reported for that query, when available; it does not use saved `/usage` figures to decide when to retry.
 
 ### Prompt caching
 
-- **5-minute cache by default.** On a subscription Claude Code would otherwise write 1-hour cache entries, which cost 2× input against 1.25× for 5-minute ones (reads cost the same). Replayed over 21 real bridge sessions, 5 minutes came out about 10% cheaper, the extra misses from longer pauses included. Set `provider.promptCacheTtl` to `"1h"` for long idle gaps, or `"default"` to leave Claude Code's own choice. It uses Claude Code's documented `CLAUDE_CODE_PROMPT_CACHE_TTL` / `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`.
+- **5-minute cache by default.** On a subscription Claude Code would otherwise write 1-hour cache entries, which cost 2× input against 1.25× for 5-minute ones (reads cost the same). Replayed over 21 real bridge sessions, 5 minutes came out about 10% cheaper, the extra misses from longer pauses included. Set **Prompt Cache Lifetime** in the plugin settings to `1h` for long idle gaps, or `default` to leave Claude Code's own choice. It uses Claude Code's documented `CLAUDE_CODE_PROMPT_CACHE_TTL` / `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`.
 - **Idle refreshes for saved conversations.** The cache is refreshed with an unsaved fork of the Claude session. The bridge keeps the model, prompt settings, thinking and tools unchanged, and closes the query at the first generated block or delta (including thinking). This is an early cutoff, not a hard one-token cap; other capped requests are still rejected. The ledger reports only the usage received before the cutoff.
 - **Who schedules the refresh.** Up to OMP 19.4, OMP's cache warmer asks the bridge for each refresh. OMP 19.5 limited its warmer to providers its built-in catalog lists, so on 19.5+ the bridge schedules the same idle refreshes itself, with OMP's rules: 90% into the cache lifetime, while the conversation stays idle, for at most 30 minutes, only when OMP's **Cache Warming** setting is `idle` (the default; `off` and `streaming` send none), and only when the refresh is worth it (the break-even rule below on a Claude plan, OMP's dollar floor otherwise). These refreshes appear in `/claude-usage` and the ledger, but not in OMP's session cost. Tracked upstream in [can1357/oh-my-pi#22788](https://github.com/can1357/oh-my-pi/issues/22788).
-- **Claude-plan break-even rule.** With a verified Claude login the bridge also refreshes an idle conversation when the expected saving exceeds the refresh cost but falls below OMP's dollar threshold. OMP's streaming spend limits still apply. Set `provider.cacheWarming: "omp"` to keep OMP's decision rule on every billing route. If a refresh reports Extra Usage before the cutoff, the bridge stops warming that conversation unless you opted in. The refresh cannot observe events after it closes; the next real turn still checks for Extra Usage.
+- **Claude-plan break-even rule.** With a verified Claude login the bridge also refreshes an idle conversation when the expected saving exceeds the refresh cost but falls below OMP's dollar threshold. OMP's streaming spend limits still apply. The ordinary OMP **Cache Warming** setting controls whether idle refreshes run; the bridge uses its subscription break-even rule when warming is enabled. If a refresh reports Extra Usage before the cutoff, the bridge stops warming that conversation unless you opted in. The refresh cannot observe events after it closes; the next real turn still checks for Extra Usage.
 - **Auto-Learn capture forks.** When OMP runs a private Auto-Learn capture turn against a completed main conversation, the bridge forks the main mirror (`forkSession` + `resumeSessionAt`) instead of rebuilding from OMP history, so the capture reads the cached prefix rather than rewriting it. All tool schemas remain in the prompt for prefix reuse, while execution is limited to `learn` and `manage_skill`, and the temporary fork is deleted when the capture finishes.
 - **Rebuilds can keep the cache.** When a clean checkpoint is available after an abort or failure, the bridge preserves Claude Code's records through that point and converts only the later messages. If the mirror is missing or the conversation was rewritten, it can rebuild from OMP's history instead.
 
@@ -170,37 +169,22 @@ Available whenever the active provider is **not** claude-bridge. Ask your curren
 
 AskClaude does not forward OMP's Skills & Rules section or resolve `skill://` and `rule://` URLs: OMP does not expose a session-scoped instruction catalog to the tool. This applies to both shared and isolated delegation. Regular bridge provider turns still use OMP's own tools for those reads.
 
-## Configuration
+## Settings
 
-Global: `~/.omp/agent/claude-bridge.json`. Project: `.omp/claude-bridge.json`, which can only *narrow* `askClaude`: it cannot re-enable a disabled tool, widen the default mode, disable default isolation, or restore excluded forwarding fields. **`provider` settings are global-only**, so a cloned repository can't point the bridge at its own executable, change billing, or turn hooks on. See [`claude-bridge.example.json`](claude-bridge.example.json).
+Open OMP's Settings window, select **Plugins**, choose **omp-agent-sdk-bridge**, then select **Configure**. These common controls are stored by OMP and do not require editing a JSON file.
 
-**`provider`**
-
-| Key | Default | |
+| Setting | Default | Purpose |
 | --- | --- | --- |
-| `billing` | `"inherit"` | `"inherit"`, `"subscription"` (Claude login only) or `"apiKey"`. |
-| `allowExtraUsage` | `false` | Keep going when a request is billed to Extra Usage. |
-| `plan` | `"pro"` | `"max"` defaults Opus 4.6 to 1M. |
-| `longContextExtraUsage` | `false` | Metered 1M for Sonnet 4.6 / Opus 4.6 on Pro. |
-| `contextWindow` | `"auto"` | Default window: `"auto"` (measured per model), `"1m"`, `"200k"`. |
-| `forceTwoHundredK` | — | Model ids whose default window is pinned to 200K. |
-| `excludeModels` | `["mythos"]` | Id substrings hidden from the picker. |
-| `forward` | all `true` | `personality`, `skills`, `projectContext`, `appendText`. |
-| `claudeHooks` | `false` | Run `~/.claude/settings.json` hooks on bridge turns. |
-| `personaAs` | `"outputStyle"` | `"outputStyle"`: OMP's persona replaces Claude Code's terminal-tone section. `"append"`: added after Claude Code's prompt instead. |
-| `claudeOutputStyle` | `false` | Use your own Claude Code output style instead of OMP's persona. |
-| `autoMemoryEnabled` | `false` | Let Claude Code write its auto-memory. |
-| `strictMcpConfig` | `true` | Ignore MCP servers from `~/.claude.json` / `.mcp.json`. |
-| `promptCacheTtl` | `"5m"` | Prompt-cache lifetime: `"5m"`, `"1h"`, or `"default"` (Claude Code decides). See [Prompt caching](#prompt-caching). |
-| `cacheWarming` | `"subscription"` | Use the break-even rule on a verified Claude plan, or `"omp"` to keep OMP's rule on all routes. |
-| `pathToClaudeCodeExecutable` | — | Use this `claude` binary instead of the SDK's bundled one (Claude Code 2.1.326 or newer). |
+| Allow Extra Usage | Off | Stop when included subscription usage is exhausted unless you explicitly opt in to paid Extra Usage. |
+| Prompt Cache Lifetime | `5m` | `5m` is the lower-cost default; `1h` may help when you resume after long idle gaps; `default` leaves Claude Code's choice. |
+| Plan | `pro` | Set `max` for Max-plan context-window eligibility, including Opus 4.6's 1M default. |
+| Long Context Extra Usage | Off | Offer 1M variants for Opus 4.6 and Sonnet 4.6 on Pro, where 1M may use Extra Usage. |
 
-**`askClaude`**: `enabled` (true), `name`, `label`, `description`, `defaultMode` (`"read"`), `defaultModel` (`"opus"`), `defaultIsolated` (false), `allowFullMode` (true), `forward` (personality off by default; skills are never forwarded).
+The `/model` picker still exposes separate **200K** and **1M** entries wherever both runtimes are available. Choose the window per model; no global context-window setting is required.
 
-Use JSON booleans, not quoted strings. Malformed boolean settings fail closed: invalid opt-ins (such as `allowExtraUsage`, `claudeHooks`, `askClaude.enabled`, or `askClaude.allowFullMode`) are treated as `false`, while invalid guards (`strictMcpConfig`, `askClaude.defaultIsolated`) stay `true`.
+Advanced options remain available in `~/.omp/agent/claude-bridge.json`. Project-level `.omp/claude-bridge.json` can only narrow AskClaude permissions; provider and authentication settings are global-only. The example file documents advanced options, not required setup.
 
-`excludeModels` and `forceTwoHundredK` must be arrays of strings. If a catalog field or configuration section has the wrong type, the bridge reports the field and uses its default without dropping the provider.
-
+**AskClaude** can be configured in the advanced file: `enabled` (true), `defaultMode` (`"read"`), `defaultModel` (`"opus"`), `defaultIsolated` (false), `allowFullMode` (true), and `forward` (personality off by default; skills are never forwarded).
 ## How it works
 
 - **Provider turns**: Claude Code runs with its built-in tools off. OMP's tools are served over an in-process MCP server; Claude Code may call only those (`dontAsk` with an allow rule for that one server), and OMP executes them with its own approvals.
