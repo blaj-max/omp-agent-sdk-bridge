@@ -2021,8 +2021,8 @@ async function consumeQuery(
 
 const EXTRA_USAGE_STOP_MESSAGE =
 	"Stopped: your Claude plan limit is reached and this request was billed to Extra Usage. " +
-	"The bridge stops here so nothing more is charged. Wait for the limit to reset, or set " +
-	'"provider.allowExtraUsage": true in claude-bridge.json to continue on Extra Usage.';
+	"The bridge stops here so nothing more is charged. Wait for the limit to reset, or enable " +
+	"Allow Extra Usage in Settings → Plugins → omp-agent-sdk-bridge → Configure.";
 
 function newestHistoryRewrite(messages: Context["messages"]): number {
 	let newest = 0;
