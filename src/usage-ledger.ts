@@ -286,7 +286,7 @@ export function formatTokens(n: number): string {
 /** Compact notes for OMP's native /usage dashboard; no separate widget or command. */
 export function formatUsageNotes(summary: LedgerSummary, hours: number): string[] {
 	const parts: string[] = [];
-	const labels: Partial<Record<CallKind, string>> = {
+	const activityLabels: Partial<Record<CallKind, string>> = {
 		turn: "conversation request",
 		"turn-summary": "conversation total",
 		"one-shot": "one-shot request",
@@ -294,17 +294,28 @@ export function formatUsageNotes(summary: LedgerSummary, hours: number): string[
 		askclaude: "AskClaude call",
 		unattributed: "stream difference",
 	};
-	for (const [kind, totals] of Object.entries(summary.byKind) as [CallKind, KindTotals][]) {
-		const label = labels[kind] ?? kind;
+	const detailLabels: Partial<Record<CallKind, string>> = {
+		turn: "Conversation",
+		"turn-summary": "Conversation total",
+		"one-shot": "One-shot requests",
+		warm: "Cache refreshes",
+		askclaude: "AskClaude",
+		unattributed: "Stream difference",
+	};
+	const entries = Object.entries(summary.byKind) as [CallKind, KindTotals][];
+	for (const [kind, totals] of entries) {
+		const label = activityLabels[kind] ?? kind;
 		parts.push(`${totals.records} ${label}${totals.records === 1 ? "" : "s"}`);
 	}
 	if (!parts.length) return [];
 
 	const notes = [`Bridge activity, last ${hours}h: ${parts.join(", ")}.`];
-	const turns = summary.byKind.turn;
-	if (turns) {
+	for (const [kind, totals] of entries) {
+		const label = detailLabels[kind] ?? kind;
+		const unit = kind === "turn" || kind === "warm" || kind === "one-shot" ? "requests" :
+			kind === "unattributed" ? "difference" : kind === "turn-summary" ? "totals" : "calls";
 		notes.push(
-			`Conversation tokens: ${formatTokens(turns.input)} input, ${formatTokens(turns.cacheRead)} cache read, ${formatTokens(turns.cacheWrite)} cache write, ${formatTokens(turns.output)} output.`,
+			`${label} (${totals.records} ${unit}): ${formatTokens(totals.input)} input, ${formatTokens(totals.cacheRead)} cache read, ${formatTokens(totals.cacheWrite)} cache write, ${formatTokens(totals.output)} output.`,
 		);
 	}
 	if (summary.hitRate !== undefined) notes.push(`Conversation cache hit rate: ${(summary.hitRate * 100).toFixed(1)}%.`);
