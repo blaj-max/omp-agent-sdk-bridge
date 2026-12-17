@@ -16,7 +16,7 @@ function configCall(input, warn = console.error) {
 		const input = JSON.parse(process.argv[1]);
 		const warnings = [];
 		console.error = (message) => warnings.push(message);
-		const config = input.op === "load" ? loadConfig(input.cwd, input.path)
+		const config = input.op === "load" ? await loadConfig(input.cwd, input.path, input.pluginSettings ?? {})
 			: validateConfig(input.config, (message) => warnings.push(message));
 		console.log(JSON.stringify({ config, warnings }));
 	`;
@@ -24,7 +24,7 @@ function configCall(input, warn = console.error) {
 	warnings.forEach(warn);
 	return config;
 }
-const loadConfig = (cwd, path) => configCall({ op: "load", cwd, path });
+const loadConfig = (cwd, path, pluginSettings = {}) => configCall({ op: "load", cwd, path, pluginSettings });
 const validateConfig = (config, warn) => configCall({ op: "validate", config }, warn);
 
 function loadFixture(t, global, project) {
@@ -37,6 +37,32 @@ function loadFixture(t, global, project) {
 	writeFileSync(join(cwd, CONFIG_DIR_NAME, "claude-bridge.json"), JSON.stringify(project));
 	return loadConfig(cwd, globalPath);
 }
+
+
+test("OMP plugin settings override legacy provider JSON and remain subscription-only", (t) => {
+	const root = mkdtempSync(join(tmpdir(), "bridge-config-ui-"));
+	t.after(() => rmSync(root, { recursive: true, force: true }));
+	const cwd = join(root, "project");
+	mkdirSync(join(cwd, CONFIG_DIR_NAME), { recursive: true });
+	const globalPath = join(root, "global.json");
+	writeFileSync(globalPath, JSON.stringify({ provider: {
+		allowExtraUsage: false,
+		promptCacheTtl: "1h",
+		plan: "pro",
+		longContextExtraUsage: false,
+	} }));
+	const config = loadConfig(cwd, globalPath, {
+		allowExtraUsage: true,
+		promptCacheTtl: "5m",
+		plan: "max",
+		longContextExtraUsage: true,
+	});
+	assert.equal(config.provider.allowExtraUsage, true);
+	assert.equal(config.provider.promptCacheTtl, "5m");
+	assert.equal(config.provider.plan, "max");
+	assert.equal(config.provider.longContextExtraUsage, true);
+	assert.equal(config.provider.billing, undefined);
+});
 
 test("project customization preserves globally disabled AskClaude and isolation", (t) => {
 	const config = loadFixture(t, {
