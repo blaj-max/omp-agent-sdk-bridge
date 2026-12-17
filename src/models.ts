@@ -2,11 +2,10 @@
 //
 // The picker is driven by OMP's Anthropic catalog as of OMP's last daily refresh (the
 // bundled one if there is none), so new Claude models show up without a bridge or OMP release.
-// Models whose window is 1M (measured, or stated by the catalog for a new model) get
-// one entry under the catalog's own name. Only where the window is a real plan
-// difference (plan-gated models) is the unsuffixed id the default window while the
-// other gets a "-1m" / "-200k" suffix to pick instead, and only those entries are
-// labelled with their window.
+// Every model with both runtimes gets two picker entries. The preferred window
+// keeps the catalog id; the alternate gets a "-1m" / "-200k" suffix. Both are
+// labelled so the selected context size is explicit. Models with only one
+// supported runtime remain a single entry.
 //
 // Deliberately free of runtime imports so tests can load it without OMP.
 
@@ -175,10 +174,6 @@ export function buildVariantModels<T extends { id: string; name: string; context
 	for (const m of models) {
 		const defaultKind = defaultWindowFor(m.id, settings, m.contextWindow);
 		const kinds: WindowKind[] = [defaultKind, defaultKind === "1m" ? "200k" : "1m"];
-		// Where 1M is included on every plan, a 200K entry would only compact earlier,
-		// which OMP's own compaction threshold already controls. Offer the second
-		// window only where it is a real plan difference: the plan-gated models.
-		if (!(m.id in PLAN_GATED_ONE_M)) kinds.length = 1;
 		const variants = kinds.flatMap((kind) => {
 			const runtime = runtimeFor(m.id, kind, m.contextWindow);
 			return runtime ? [{ kind, runtime }] : [];
