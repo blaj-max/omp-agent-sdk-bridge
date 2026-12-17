@@ -81,17 +81,18 @@ To try it without installing: `omp -e /path/to/omp-agent-sdk-bridge/src/index.ts
 
 The picker follows OMP's Anthropic catalog. OMP refreshes that catalog daily, and the bridge builds the picker from the refreshed list when OMP loads it, so a new Claude model appears the next time OMP starts after the refresh that found it, without waiting for an OMP or bridge release. Dated snapshot ids are hidden, and so is Mythos (not served to claude.ai plans; set `provider.excludeModels: []` to show it).
 
-Newer models have 1M included on every plan, so they get **one entry**, at 1M and under the model's plain name. A separate 200K entry would only compact earlier, and OMP's own compaction threshold (`compaction.thresholdTokens`) already does that for any model. A second entry appears only where the window is a real plan difference; there the plain id is the default, the other gets a `-1m` / `-200k` suffix, and both are labelled with their window, e.g. *Claude Opus 4.6 (200K)* and *Claude Opus 4.6 (1M)*:
+Every model with both runtimes gets **two picker entries**, one labelled 1M and one labelled 200K. The default selected entry follows `provider.contextWindow` / `provider.forceTwoHundredK` and the plan rules below; the alternate gets a `-1m` or `-200k` suffix. You can choose the context size per model in `/model` without changing a global setting.
 
 | Model | Picker entries |
 | --- | --- |
-| Fable 5 / 5.1 / 5.2, Opus 5.5 / 5 / 4.8, Sonnet 5.5 / 5, Haiku 5.5 | one, 1M (included on every plan) |
+| Fable 5 / 5.1 / 5.2, Opus 5.5 / 5 / 4.8, Sonnet 5.5 / 5, Haiku 5.5 | 1M + 200K; 1M is the default |
 | Opus 4.7 | one, 1M (Claude Code serves no 200K runtime for it) |
-| Opus 4.6 | 200K + `-1m`; 1M is the default on Max (`plan: "max"`) or with `longContextExtraUsage` |
-| Sonnet 4.6 | 200K + `-1m`; 1M is the default with `longContextExtraUsage` |
+| Opus 4.6 | 200K + 1M; 1M is the default on Max (`plan: "max"`) or with `longContextExtraUsage` |
+| Sonnet 4.6 | 200K + 1M; 1M is the default with `longContextExtraUsage` |
 | Haiku 4.5 and other 200K-only models | one, 200K |
-| new models the catalog lists at 1M | one, 1M: every model since Opus 4.7 has had it on every plan. If one is rejected at 1M, pin it with `forceTwoHundredK` |
+| new models the catalog lists at 1M | 1M + 200K; 1M is the default unless pinned to 200K |
 
+The unsuffixed id is whichever window is the default; the other entry is explicitly labelled and gets the corresponding suffix. Picking either entry changes only that model choice. The global settings below remain optional defaults, not prerequisites for accessing 200K.
 `provider.contextWindow: "200k"` makes 200K the default everywhere; `provider.forceTwoHundredK` pins individual models to 200K.
 
 **Usable window.** Claude Code refuses requests locally at `window − 23K` (977K on 1M, 177K on 200K). The bridge registers that usable size, so OMP's auto-compaction fires before Claude Code would refuse. Where a model has both windows, the picker label still names the served one.
