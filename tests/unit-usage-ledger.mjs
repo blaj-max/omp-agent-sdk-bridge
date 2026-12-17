@@ -149,8 +149,8 @@ test("usage notes summarize bridge requests, cache hit rate and unexpected misse
 	]);
 	const notes = formatUsageNotes(summary, 24);
 	assert.match(notes[0], /last 24h: 1 conversation request, 1 AskClaude call, 1 cache refresh/);
-	assert.match(notes[1], /^Conversation \(1 requests\): 100 input, 900 cache read, 100 cache write, 20 output/);
-	assert.match(notes[2], /^AskClaude \(1 calls\): 30 input, 70 cache read, 0 cache write, 10 output/);
+	assert.match(notes[1], /^Conversation requests \(1\): 100 input, 900 cache read, 100 cache write, 20 output/);
+	assert.match(notes[2], /^AskClaude calls \(1\): 30 input, 70 cache read, 0 cache write, 10 output/);
 	assert.match(notes[4], /81\.8%/);
 	assert.match(notes[5], /1 misses, 80 tokens; largest: 80 on claude-opus-5-5 \(system prompt changed\)/);
 });
