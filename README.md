@@ -93,7 +93,6 @@ Every model with both runtimes gets **two picker entries**, one labelled 1M and 
 | new models the catalog lists at 1M | 1M + 200K; 1M is the default unless pinned to 200K |
 
 The unsuffixed id is whichever window is the default; the other entry is explicitly labelled and gets the corresponding suffix. Picking either entry changes only that model choice. The global settings below remain optional defaults, not prerequisites for accessing 200K.
-`provider.contextWindow: "200k"` makes 200K the default everywhere; `provider.forceTwoHundredK` pins individual models to 200K.
 
 **Usable window.** Claude Code refuses requests locally at `window − 23K` (977K on 1M, 177K on 200K). The bridge registers that usable size, so OMP's auto-compaction fires before Claude Code would refuse. Where a model has both windows, the picker label still names the served one.
 
