@@ -24,6 +24,7 @@ test("bridge calls require SDK confirmation of a Claude subscription", () => {
 	assert.throws(() => checkSubscriptionRoute({ ANTHROPIC_BASE_URL: "http://localhost:8080" }, subscriptionAccount), /ANTHROPIC_BASE_URL/);
 	assert.throws(() => checkSubscriptionRoute({ CLAUDE_CODE_USE_VERTEX: "1" }, subscriptionAccount), /CLAUDE_CODE_USE_VERTEX/);
 	assert.throws(() => checkSubscriptionRoute({ CLAUDE_CODE_SIMPLE: "1" }, subscriptionAccount), /CLAUDE_CODE_SIMPLE/);
+	assert.doesNotThrow(() => checkSubscriptionRoute({ CLAUDE_CODE_SIMPLE: "0" }, subscriptionAccount));
 	assert.throws(() => checkSubscriptionRoute({}, { ...subscriptionAccount, apiKeySource: "ANTHROPIC_API_KEY" }), /subscription login/);
 	assert.throws(() => checkSubscriptionRoute({}, { ...subscriptionAccount, tokenSource: "none" }), /subscription login/);
 });
