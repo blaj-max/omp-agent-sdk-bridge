@@ -2602,7 +2602,7 @@ console.log("ok   disposing a bound OMP session cancels a side turn waiting to d
 		console.error = (message) => warnings.push(String(message));
 		for (const config of [
 			{ provider: { excludeModels: null, forceTwoHundredK: {}, forward: [] }, askClaude: "invalid" },
-			{ provider: { billing: { toString: null } }, askClaude: { defaultMode: { toString: null } } },
+			{ provider: { promptCacheTtl: { toString: null } }, askClaude: { defaultMode: { toString: null } } },
 			{ provider: { excludeModels: [null], forceTwoHundredK: ["opus", 1] }, askClaude: { forward: { skills: "yes" } } },
 			{ provider: [] },
 		]) {
