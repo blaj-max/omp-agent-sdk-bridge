@@ -8,8 +8,8 @@ interface WarmingDecision {
 	action: "warm" | "compact" | "stop";
 }
 
-export function subscriptionWarmingAction(event: WarmingDecision, onSubscription: boolean): "warm" | undefined {
-	if (!onSubscription || event.action !== "stop") return undefined;
+export function subscriptionWarmingAction(event: WarmingDecision): "warm" | undefined {
+	if (event.action !== "stop") return undefined;
 	const { warmCost, missCost, continuationProbability } = event;
 	if (!Number.isFinite(warmCost) || !Number.isFinite(missCost) || !Number.isFinite(continuationProbability)) return undefined;
 	if (missCost <= 0 || warmCost <= 0) return undefined;
@@ -47,9 +47,8 @@ export interface IdleWarmEconomics {
 }
 
 /**
- * Whether an idle refresh is worth sending. On a verified Claude plan the
- * break-even rule applies (as {@link subscriptionWarmingAction}); otherwise
- * OMP's rule with its dollar floor.
+ * Whether an idle refresh is worth sending. The subscription route uses the
+ * break-even rule; an explicit advanced `cacheWarming: "omp"` setting uses OMP's dollar floor.
  */
 export function idleWarmWorthIt(economics: IdleWarmEconomics, breakEven: boolean): boolean {
 	const { promptTokens, cost } = economics;
