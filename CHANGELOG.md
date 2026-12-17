@@ -4,7 +4,17 @@ All notable changes to this project are documented here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.12.0] - 2026-12-17
+
+### Changed
+- Make the bridge subscription-only: every provider turn, AskClaude call, one-shot request and idle cache refresh waits for Agent SDK account metadata confirming a first-party Claude subscription before sending prompt input. API-key and alternate provider routes are rejected; the bridge does not delete or rewrite Claude Code authentication variables.
+- Move Extra Usage opt-in, prompt-cache lifetime, plan tier and Pro long-context Extra Usage controls into OMP's native Settings → Plugins configuration screen. Advanced JSON remains optional.
+- Remove the bridge's API-key and inherit billing modes. OMP's native Anthropic provider remains the API-key integration.
+- Simplify idle cache-warming decisions now that all bridge requests use a Claude subscription.
+
+### Fixed
+- Make Extra Usage limit errors point to the OMP plugin setting instead of requiring a JSON edit.
+
 
 ## [0.11.9] - 2026-12-17
 
