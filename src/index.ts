@@ -3148,8 +3148,8 @@ export default async function (pi: ExtensionAPI) {
 		if (settings && ctx.sessionManager) askPrivacy.set(ctx.sessionManager, settings);
 		owner.ctx = ctx;
 		owner.closed = false;
-		// Warn early when inherited environment variables can override the saved
-		// Claude login. startQuery() enforces the subscription route before sending.
+		// Warn early when environment variables conflict with the saved Claude login.
+		// startQuery() verifies the subscription route before forwarding any prompt.
 		const notice = authRouteNotice();
 		if (notice && !authNoticeShown) {
 			authNoticeShown = true;
