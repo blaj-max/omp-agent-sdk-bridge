@@ -2376,10 +2376,10 @@ console.log("ok   in-memory OMP main, side, and shared delegation do not create 
 console.log("ok   AskClaude fails closed under the owning session's Hide Secrets policy");
 {
 	const configPath = join(process.env.PI_CODING_AGENT_DIR, "claude-bridge.json");
-	const original = readFileSync(configPath, "utf8");
-	const bindBilling = async (billing, allowExtraUsage = false) => {
-		const config = JSON.parse(original);
-		config.provider = { ...config.provider, billing, allowExtraUsage };
+	const originalConfig = readFileSync(configPath, "utf8");
+	const bindExtraUsage = async (allowExtraUsage = false) => {
+		const config = JSON.parse(originalConfig);
+		config.provider = { ...config.provider, allowExtraUsage };
 		writeFileSync(configPath, JSON.stringify(config));
 		return bind();
 	};
@@ -2387,73 +2387,88 @@ console.log("ok   AskClaude fails closed under the owning session's Hide Secrets
 	const savedToken = process.env.ANTHROPIC_AUTH_TOKEN;
 	try {
 		eagerPrompt = true;
+		const subscriptionBinding = await bindExtraUsage(false);
+		const subscriptionProvider = providerFor(subscriptionBinding);
+		await startBinding(subscriptionBinding, askContext);
+		const subscriptionAsk = subscriptionBinding.extensions[0].tools.get("AskClaude").definition;
+		accountInfo = {
+			apiProvider: "firstParty", apiKeySource: "none", tokenSource: "claude.ai",
+			email: "subscriber@example.invalid", subscriptionType: "Claude API",
+		};
+		const options = { sessionId: "subscription-only" };
+		const accepted = await run([success("verified subscription")], context, options, subscriptionProvider);
+		assert.equal(accepted.content[0]?.text, "verified subscription", accepted.errorMessage);
+
+		// OAuth environment remains untouched, but API keys and alternate backends
+		// cause every bridge entry point to withhold prompt input.
 		process.env.ANTHROPIC_API_KEY = "fixture-key";
 		process.env.ANTHROPIC_AUTH_TOKEN = "fixture-bearer";
-		const apiBinding = await bindBilling("apiKey");
-		const api = providerFor(apiBinding);
-		await startBinding(apiBinding, askContext);
-		const apiAsk = apiBinding.extensions[0].tools.get("AskClaude").definition;
-		accountInfo = { apiProvider: "firstParty", apiKeySource: "ANTHROPIC_API_KEY" };
-		const apiFailure = await run([success("must not run")], context, { sessionId: "billing-bearer" }, api);
-		assert.match(apiFailure.errorMessage, /billing.*apiKey/i);
-		const apiAskFailure = await apiAsk.execute("billing", { prompt: "must not run", isolated: true }, undefined, undefined, askContext);
-		assert.match(apiAskFailure.content[0].text, /billing.*apiKey/i);
+		const envRejected = await run([success("must not run")], context, { sessionId: "api-env-rejected" }, subscriptionProvider);
+		assert.match(envRejected.errorMessage, /ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN/);
+		assert.equal(queries.at(-1).input, undefined, "API key environment variables must block the prompt before it is pulled");
+		assert.equal(queries.at(-1).options.env.ANTHROPIC_API_KEY, "fixture-key", "the bridge does not delete the user's auth environment");
+		assert.equal(queries.at(-1).options.env.ANTHROPIC_AUTH_TOKEN, "fixture-bearer", "the bridge does not rewrite the user's auth environment");
+		const envAskRejected = await subscriptionAsk.execute("subscription-only", { prompt: "must not run", isolated: true }, undefined, undefined, askContext);
+		assert.match(envAskRejected.content[0].text, /ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN/);
+		delete process.env.ANTHROPIC_API_KEY;
 		delete process.env.ANTHROPIC_AUTH_TOKEN;
-		accountInfo = { apiProvider: "anthropicGoogleCloud" };
-		assert.match((await run([success("must not run")], summaryContext, {}, api)).errorMessage, /billing.*apiKey/i);
 
-		const subBinding = await bindBilling("subscription");
-		const sub = providerFor(subBinding);
-		await startBinding(subBinding, askContext);
-		const subAsk = subBinding.extensions[0].tools.get("AskClaude").definition;
-		accountInfo = { apiProvider: "firstParty", subscriptionType: "Claude Pro" };
-		const options = { sessionId: "billing-subscription" };
-		assert.equal((await run([success("verified")], context, options, sub)).content[0]?.text, "verified");
-		const replay = () => run([warmUsage, warmThinking], context, { ...options, maxTokens: 1 }, sub);
-		assert.equal((await replay()).usage.cacheRead, 5000, "a verified SDK subscription may omit the key source");
-		for (const info of [
-			{ apiProvider: "firstParty" },
-			{ apiProvider: "firstParty", subscriptionType: "Claude Pro", tokenSource: "ANTHROPIC_AUTH_TOKEN" },
-			{ apiProvider: "firstParty", subscriptionType: "Claude Pro", apiKeySource: "apiKeyHelper" },
-		]) {
-			accountInfo = info;
-			const warm = await replay();
-			assert.match(warm.errorMessage, /billing.*subscription/i);
-			assert.deepEqual(queries.at(-1).delivered, []);
-			await queries.at(-1).pulled;
-			assert.equal(queries.at(-1).input, undefined, "a warm replay must verify billing before sending its prompt");
-		}
-		for (const [ctx, opts] of [[context, { sessionId: "billing-helper" }], [summaryContext, {}]]) {
-			const before = queries.length;
-			const failure = await run([success("must not run")], ctx, opts, sub);
-			assert.match(failure.errorMessage, /billing.*subscription/i);
-			assert.equal(queries.length, before + 1);
-			assert.equal(queries.at(-1).delivered.length, 0);
-			await queries.at(-1).pulled;
-			assert.equal(queries.at(-1).input, undefined, "the prompt remains behind the gate");
-		}
-		const subFailure = await subAsk.execute("billing", { prompt: "must not run", isolated: true }, undefined, undefined, askContext);
-		assert.match(subFailure.content[0].text, /billing.*subscription/i);
-		assert.equal(queries.at(-1).delivered.length, 0);
-		await queries.at(-1).pulled;
+		accountInfo = { apiProvider: "vertex" };
+		const providerRejected = await run([success("must not run")], summaryContext, {}, subscriptionProvider);
+		assert.match(providerRejected.errorMessage, /first-party Claude subscription/);
 		assert.equal(queries.at(-1).input, undefined);
 
-		// Both sessions use the shared registry's stream callback; the runner
-		// that owns the request, not the most recent registration, sets policy.
-		const journal = join(agentDir, "journal-billing-rebind");
-		const first = await hostBinding(subBinding, SessionManager.create(agentDir, journal));
-		let second;
+		accountInfo = { apiProvider: "firstParty", apiKeySource: "ANTHROPIC_API_KEY", email: "api@example.invalid" };
+		const keyRejected = await run([success("must not run")], context, { sessionId: "api-account-rejected" }, subscriptionProvider);
+		assert.match(keyRejected.errorMessage, /first-party Claude subscription/);
+		assert.equal(queries.at(-1).input, undefined);
+
+		for (const info of [
+			{},
+			{ apiProvider: "firstParty" },
+			{ apiProvider: "firstParty", subscriptionType: "Claude API", tokenSource: "ANTHROPIC_AUTH_TOKEN" },
+			{ apiProvider: "firstParty", subscriptionType: "Claude API", apiKeySource: "apiKeyHelper" },
+		]) {
+			accountInfo = info;
+			const before = queries.length;
+			const rejected = await run([success("must not run")], context, { sessionId: "unverified-account" }, subscriptionProvider);
+			assert.match(rejected.errorMessage, /first-party Claude subscription/);
+			assert.equal(queries.length, before + 1);
+			assert.equal(queries.at(-1).input, undefined, "unverified account metadata must keep prompt input gated");
+			const askRejected = await subscriptionAsk.execute("subscription-only", { prompt: "must not run", isolated: true }, undefined, undefined, askContext);
+			assert.match(askRejected.content[0].text, /first-party Claude subscription/);
+			assert.equal(queries.at(-1).input, undefined);
+		}
+
+		// Extra Usage is always blocked by default, then allowed only by the explicit setting.
+		accountInfo = subscriptionAccount;
+		const blockedOverage = await run([overage, success("must not be returned")], context, { sessionId: "extra-usage-default-off" }, subscriptionProvider);
+		assert.match(blockedOverage.errorMessage, /Extra Usage/);
+		assert.equal(blockedOverage.content.some((block) => block.text === "must not be returned"), false);
+
+		const enabledBinding = await bindExtraUsage(true);
+		const enabledProvider = providerFor(enabledBinding);
+		await startBinding(enabledBinding, askContext);
+		accountInfo = subscriptionAccount;
+		const allowedOverage = await run([overage, success("Extra Usage allowed")], context, { sessionId: "extra-usage-opt-in" }, enabledProvider);
+		assert.equal(allowedOverage.content[0]?.text, "Extra Usage allowed", allowedOverage.errorMessage);
+
+		// Two loaded OMP bindings retain their own Extra Usage setting while a request
+		// is waiting at the dispatch boundary.
+		const journal = join(agentDir, "journal-subscription-rebind");
+		const first = await hostBinding(subscriptionBinding, SessionManager.create(agentDir, journal));
+		const second = await hostBinding(enabledBinding, SessionManager.create(agentDir, journal));
 		const entered = Promise.withResolvers();
 		const release = Promise.withResolvers();
 		try {
-			accountInfo = { apiProvider: "firstParty", subscriptionType: "Claude Pro" };
-			const seed = await run([success("primed")], context, first.options);
+			accountInfo = subscriptionAccount;
+			const seed = await run([success("primed")], context, first.options, subscriptionProvider);
 			assert.equal(seed.content[0]?.text, "primed", seed.errorMessage);
 			const followup = { ...context, messages: [...context.messages, seed, { ...context.messages[0], content: "next turn" }] };
 			const before = queries.length;
-			accountInfo = { apiProvider: "firstParty" };
+			accountInfo = {};
 			messages = [success("unexpected unverified reply")];
-			const pending = registered.streamSimple(model, followup, {
+			const pending = subscriptionProvider.streamSimple(model, followup, {
 				...first.options,
 				async onPayload(...args) {
 					await first.options.onPayload(...args);
@@ -2463,39 +2478,39 @@ console.log("ok   AskClaude fails closed under the owning session's Hide Secrets
 			}).result();
 			await Promise.race([entered.promise, pending.then(() => { throw new Error("request did not wait for dispatch"); })]);
 			assert.equal(queries.length, before);
-			second = await hostBinding(await bindBilling("inherit", true), SessionManager.create(agentDir, journal));
 			release.resolve();
 			const withheld = await pending;
-			assert.match(withheld.errorMessage, /billing.*subscription/i);
+			assert.match(withheld.errorMessage, /first-party Claude subscription/);
 			const blocked = queries.at(-1);
 			await blocked.pulled;
-			assert.equal(blocked.input, undefined, "the pending subscription prompt remains withheld");
+			assert.equal(blocked.input, undefined, "the pending prompt remains withheld");
 			assert.deepEqual(blocked.delivered, []);
 
-			accountInfo = { apiProvider: "firstParty", subscriptionType: "Claude Pro" };
-			const stillBlocked = await run([overage, success("unexpected overage reply")], context,
-				{ ...first.options, sessionId: "billing-rebind-extra-usage" });
-			assert.match(stillBlocked.errorMessage, /Extra Usage/);
-			accountInfo = { apiProvider: "firstParty" };
-			const inherited = await run([overage, success("inherit allows the configured route")], context, second.options);
-			assert.equal(inherited.content[0]?.text, "inherit allows the configured route", inherited.errorMessage);
+			accountInfo = subscriptionAccount;
+			const firstOverage = await run([overage, success("must stay blocked")], context,
+				{ ...first.options, sessionId: "first-binding-overage" }, subscriptionProvider);
+			assert.match(firstOverage.errorMessage, /Extra Usage/);
+			const secondOverage = await run([overage, success("second binding allowed")], context,
+				{ ...second.options, sessionId: "second-binding-overage" }, enabledProvider);
+			assert.equal(secondOverage.content[0]?.text, "second binding allowed", secondOverage.errorMessage);
 		} finally {
 			release.resolve();
 			await first.runner.emit({ type: "session_shutdown" });
-			await second?.runner.emit({ type: "session_shutdown" });
+			await second.runner.emit({ type: "session_shutdown" });
 		}
 	} finally {
 		eagerPrompt = false;
-		accountInfo = {};
+		accountInfo = subscriptionAccount;
 		if (savedKey === undefined) delete process.env.ANTHROPIC_API_KEY;
 		else process.env.ANTHROPIC_API_KEY = savedKey;
 		if (savedToken === undefined) delete process.env.ANTHROPIC_AUTH_TOKEN;
 		else process.env.ANTHROPIC_AUTH_TOKEN = savedToken;
-		writeFileSync(configPath, original);
+		writeFileSync(configPath, originalConfig);
 	}
 }
-console.log("ok   explicit billing withholds prompts on conflicting environment and SDK routes");
-console.log("ok   overlapping bindings keep their own billing gate and Extra Usage policy");
+console.log("ok   subscription-only gate rejects API keys and alternate providers before sending prompts");
+console.log("ok   Extra Usage is blocked by default and only enabled by the plugin setting");
+console.log("ok   overlapping OMP bindings retain their own subscription and Extra Usage policy");
 {
 	const { createAgentSession } = await import("@oh-my-pi/pi-coding-agent");
 	const { initializeExtensions } = await import("@oh-my-pi/pi-coding-agent/modes/runtime-init");
