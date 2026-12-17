@@ -33,7 +33,7 @@ import { makePromptStream, userMessage } from "./prompt-stream.js";
 import { loadConfig, type Config, type ForwardSettings } from "./config.js";
 import { composeAppend, extractOmpPromptParts, isAgentPrompt } from "./omp-prompt.js";
 import { ensurePersonaStyle, type PersonaStyle } from "./persona-style.js";
-import { authRouteNotice, ccChildEnv, checkBillingRoute, promptCacheSeconds } from "./child-env.js";
+import { authRouteNotice, ccChildEnv, checkSubscriptionRoute, promptCacheSeconds } from "./child-env.js";
 import { planThinking, type ThinkingModel, type ThinkingPlan } from "./effort.js";
 import { askClaudeToolPolicy, resolveAskClaudeMode, type AskClaudeMode } from "./askclaude-tools.js";
 import { jsonSchemaToZodSchema } from "./typebox-to-zod.js";
@@ -179,39 +179,39 @@ function cliModelFor(model: { id: string }, { models, longContext }: ProviderBin
 
 function childEnv(): NodeJS.ProcessEnv {
 	const { settings: providerSettings } = bridgeSession().provider;
-	return ccChildEnv({ billing: providerSettings.billing, clientApp: CLIENT_APP, promptCacheTtl: providerSettings.promptCacheTtl });
+	return ccChildEnv({ clientApp: CLIENT_APP, promptCacheTtl: providerSettings.promptCacheTtl });
 }
 
 interface StartedQuery {
 	sdkQuery: Query;
 	accountInfo(): Promise<AccountInfo | undefined>;
-	ready?: Promise<boolean>;
+	ready: Promise<boolean>;
 	reportLimit(info: SDKRateLimitInfo | undefined, current?: SDKRateLimitInfo): SDKRateLimitInfo | undefined;
 }
 
-/** Explicit billing holds input until this subprocess reports its route. Usage
- * observations share that metadata request where applicable but never control it. */
-function startQuery(args: Parameters<typeof query>[0], billing = bridgeSession().provider.settings.billing ?? "inherit"): StartedQuery {
+/** Every bridge query is gated on SDK metadata confirming the user's Claude subscription.
+ * The SDK shares its initialization/account probe with usage reporting, so this adds no model request. */
+function startQuery(args: Parameters<typeof query>[0]): StartedQuery {
 	const owner = bridgeSession();
 	const epoch = owner.epoch;
 	const input = args.prompt;
 	const gated = async function* () {
 		// A transport may pull synchronously inside query(), before ready is assigned.
 		await Promise.resolve();
-		if (!await ready!.catch(() => false)) return;
+		await ready;
 		if (typeof input === "string") yield userMessage(input);
 		else yield* input;
 	};
-	const sdkQuery = query(billing === "inherit" ? args : { ...args, prompt: gated() });
+	const sdkQuery = query({ ...args, prompt: gated() });
 	let account: Promise<AccountInfo | undefined> | undefined;
 	const accountInfo = () => account ??= sdkQuery.accountInfo().catch(() => undefined);
-	const ready = billing === "inherit" ? undefined : accountInfo().then((info) => {
-		checkBillingRoute(billing, args.options?.env ?? {}, info ?? {});
+	const env = args.options?.env ?? process.env;
+	const ready = accountInfo().then((info) => {
+		checkSubscriptionRoute(env, info ?? {});
 		return true;
 	});
-	void ready?.catch(() => {});
+	void ready.catch(() => {});
 	let path: string | undefined;
-	const env = args.options?.env ?? process.env;
 	return { sdkQuery, ready, accountInfo, reportLimit(info, current) {
 		if (info) {
 			if (epoch === owner.epoch && isExtraUsage(info) && !owner.provider.settings.allowExtraUsage) {
@@ -220,8 +220,8 @@ function startQuery(args: Parameters<typeof query>[0], billing = bridgeSession()
 			}
 			path ??= usageStatePath(env, args.options?.cwd);
 			const seenAt = Date.now();
-			void accountInfo().then((owner) => {
-				updateUsageState(path!, (state) => recordUsageObservation(state, info, owner, seenAt));
+			void accountInfo().then((accountOwner) => {
+				updateUsageState(path!, (state) => recordUsageObservation(state, info, accountOwner, seenAt));
 			});
 		}
 		return reportRateLimit(info, current);
@@ -342,7 +342,6 @@ interface WarmRecipe {
 	mcpTools: Tool[];
 	personality?: string;
 	options: SdkOptions;
-	onSubscription: boolean;
 	cancel?: () => void;
 	/** Bridge-owned idle warming (OMP 19.5+): when the conversation went idle, the next refresh, and its billed output. */
 	idleSince?: number;
@@ -679,7 +678,7 @@ async function bridgeWarmTick(owner: BridgeSession, model: Model<any>, recipe: W
 	if (owner.ctx && !owner.ctx.isIdle()) return; // A new turn replaces the recipe.
 	const { settings: providerSettings } = owner.provider;
 	const promptTokens = owner.lastCalls.get(recipe.sessionKey)?.prompt ?? 0;
-	const breakEven = recipe.onSubscription && providerSettings.cacheWarming !== "omp";
+	const breakEven = providerSettings.cacheWarming !== "omp";
 	if (!idleWarmWorthIt({ promptTokens, cost: model.cost, refreshOutputTokens: recipe.refreshOutputTokens }, breakEven)) {
 		return debug(`cache-warm(bridge): not worth it (prompt=${promptTokens}, breakEven=${breakEven})`);
 	}
@@ -743,8 +742,7 @@ async function runCacheWarm(
 				maxTurns: 1,
 				...makeCliDebugOptions("cache-warm"),
 			},
-		}, recipe.onSubscription && (providerSettings.billing ?? "inherit") === "inherit"
-			? "subscription" : providerSettings.billing);
+		}, undefined);
 		sdkQuery = started.sdkQuery;
 		if (signal?.aborted || cancelled) cancel();
 		await started.ready;
@@ -2567,16 +2565,6 @@ async function streamOwnedTurn(model: Model<any>, context: Context, options: Sim
 	queryCtx.activeQuery = sdkQuery;
 	activeQueryContexts.add(queryCtx);
 	const canWarm = persistent && !sideRequest && !ephemeral && !owner.warmBlocked;
-	let onSubscription = providerSettings.billing === "subscription";
-	if (canWarm && providerSettings.cacheWarming !== "omp" && (providerSettings.billing ?? "inherit") === "inherit") {
-		void started.accountInfo().then(info => {
-			if (!info) return;
-			try {
-				checkBillingRoute("subscription", env, info);
-				onSubscription = true;
-			} catch { /* unknown or non-subscription route: use OMP's rule */ }
-		});
-	}
 
 	// 4. Capture context for abort handling
 	const abortCtx = queryCtx;
@@ -2820,7 +2808,7 @@ async function streamOwnedTurn(model: Model<any>, context: Context, options: Sim
 				const recipe: WarmRecipe = { sessionKey, model: model.id, mirror, lastMessage: lastRequestMessage,
 					requestLength: queryCtx.history.length, mcpTools: noTools ? [] : mcpTools,
 					personality: personaStyle ? promptParts.personality : undefined,
-					options: { ...base, effort: queryCtx.modelPlan!.thinking.effort, extraArgs: warmArgs }, onSubscription };
+					options: { ...base, effort: queryCtx.modelPlan!.thinking.effort, extraArgs: warmArgs } };
 				owner.warmRecipe = recipe;
 				scheduleBridgeWarm(owner, model, recipe);
 			}
@@ -3114,7 +3102,7 @@ export default async function (pi: ExtensionAPI) {
 	// OMP's prepared-extension loader passes the binding cwd to the concrete API.
 	// Without it we can't enforce a workspace policy when registering a tool.
 	const bindingCwd = "cwd" in pi && typeof pi.cwd === "string" ? pi.cwd : undefined;
-	const config = loadConfig(bindingCwd);
+	const config = await loadConfig(bindingCwd);
 	debug(`load: ${CLIENT_APP} module=${moduleInstanceId}`);
 	const providerSettings: ProviderSettings = config.provider ?? {};
 	const longContext = longContextFor(providerSettings);
@@ -3160,10 +3148,9 @@ export default async function (pi: ExtensionAPI) {
 		if (settings && ctx.sessionManager) askPrivacy.set(ctx.sessionManager, settings);
 		owner.ctx = ctx;
 		owner.closed = false;
-		// Default billing leaves Claude Code's auth untouched; say so when the environment
-		// would route it somewhere other than the user's Claude login.
-		const billing = providerSettings.billing ?? "inherit";
-		const notice = billing === "inherit" ? authRouteNotice() : undefined;
+		// Warn early when inherited environment variables can override the saved
+		// Claude login. startQuery() enforces the subscription route before sending.
+		const notice = authRouteNotice();
 		if (notice && !authNoticeShown) {
 			authNoticeShown = true;
 			ctx.ui?.notify?.(notice, "warning");
@@ -3383,7 +3370,7 @@ export default async function (pi: ExtensionAPI) {
 
 				// /move keeps the tool registered but changes the session cwd.
 				const cwd = ctx.cwd;
-				const liveAskConf = loadConfig(cwd).askClaude;
+				const liveAskConf = (await loadConfig(cwd)).askClaude;
 				if (liveAskConf?.enabled === false) {
 					return {
 						content: [{ type: "text" as const, text: "AskClaude is disabled in the current workspace." }],
