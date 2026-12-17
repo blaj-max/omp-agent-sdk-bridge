@@ -1332,6 +1332,7 @@ console.log("ok   AskClaude does not spawn when cancelled, closes blocked work, 
 {
 	const interval = globalThis.setInterval;
 	let tick;
+	const timerInstalled = Promise.withResolvers();
 	messages = async function* () {
 		yield { type: "assistant", message: { content: [{
 			type: "tool_use", id: "toolu_checklist", name: "TodoWrite",
@@ -1345,10 +1346,15 @@ console.log("ok   AskClaude does not spawn when cancelled, closes blocked work, 
 	try {
 		globalThis.setInterval = (update, delay) => {
 			tick = update;
-			return interval(update, delay);
+			const timer = interval(update, delay);
+			timerInstalled.resolve();
+			return timer;
 		};
 		answer = ask.execute("checklist", { prompt: "Review the fixture", isolated: true }, undefined,
 			(update) => status.push(update.content[0].text), askContext);
+		// AskClaude now awaits OMP's asynchronous plugin settings before installing
+		// its progress timer. Keep the timer spy active until that initialization ends.
+		await timerInstalled.promise;
 	} finally {
 		globalThis.setInterval = interval;
 	}
