@@ -2,8 +2,6 @@
 // one-shot summaries, AskClaude). One builder so a guard is added once.
 
 import type { AccountInfo } from "@anthropic-ai/claude-agent-sdk";
-
-export type BillingMode = "subscription" | "apiKey" | "inherit";
 export type PromptCacheTtl = "5m" | "1h" | "default";
 
 /** Seconds a prompt-cache entry lives under `ttl`, as Claude Code requests it. */
@@ -54,8 +52,8 @@ const ROUTE_VARS = [
 	"ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
 	"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY",
 	"CLAUDE_CODE_USE_ANTHROPIC_AWS", "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD", "CLAUDE_CODE_USE_MANTLE",
+	"CLAUDE_CODE_SIMPLE",
 ];
-const NON_SUBSCRIPTION_AUTH_VARS = ["ANTHROPIC_API_KEY", ...ROUTE_VARS];
 
 function envName(name: string): string {
 	return process.platform === "win32" ? name.toUpperCase() : name;
@@ -76,19 +74,21 @@ export function isSubscriptionAccount(info: AccountInfo): info is AccountInfo & 
 		(info.tokenSource === undefined || info.tokenSource === "claude.ai");
 }
 
-/** Only use metadata; never read a saved login, invoke a key helper, or report values. */
-export function checkBillingRoute(billing: Exclude<BillingMode, "inherit">, env: NodeJS.ProcessEnv, info: AccountInfo): void {
-	const conflict = Object.keys(env).find((name) => conflictingRoute(envName(name), env[name]));
-	const verified = !conflict && (billing === "apiKey"
-		? info.apiProvider === "firstParty" && info.apiKeySource === "ANTHROPIC_API_KEY"
-		: isSubscriptionAccount(info));
-	if (!verified) {
-		throw new Error(`claude-bridge: billing "${billing}" could not be verified${conflict ? ` (${envName(conflict)} conflicts)` : " from SDK account metadata"}; no prompt was sent.`);
+/** Only use SDK metadata; never read a saved login, invoke a key helper, or report values. */
+export function checkSubscriptionRoute(env: NodeJS.ProcessEnv, info: AccountInfo): void {
+	const conflict = Object.keys(env).find((name) => {
+		const normalized = envName(name);
+		return normalized === "ANTHROPIC_API_KEY" ? Boolean(env[name]) : conflictingRoute(normalized, env[name]);
+	});
+	if (conflict || !isSubscriptionAccount(info)) {
+		const reason = conflict
+			? `${envName(conflict)} is set and can override the saved Claude login`
+			: "the Agent SDK did not confirm a first-party Claude subscription login";
+		throw new Error(`claude-bridge: this provider only uses your Claude subscription; ${reason}. No prompt was sent. Check ` + "`claude /status`" + ` and remove conflicting API/gateway settings from the environment.`);
 	}
 }
 
 export interface ChildEnvOptions {
-	billing?: BillingMode;
 	/** Value for CLAUDE_AGENT_SDK_CLIENT_APP, e.g. "omp-agent-sdk-bridge/0.9.0". */
 	clientApp?: string;
 	/** Prompt-cache lifetime; "default" leaves Claude Code's own choice. Default "5m". */
@@ -96,19 +96,17 @@ export interface ChildEnvOptions {
 }
 
 /**
- * Describes auth/routing variables that would make Claude Code bill something other
- * than the user's claude.ai login, or undefined when there are none. A base URL that
- * is Anthropic's own API is not a different route.
+ * Explain environment variables that can override the saved Claude subscription login.
+ * The request gate in startQuery() enforces this; this message only makes the cause visible.
  */
 export function authRouteNotice(env: NodeJS.ProcessEnv = process.env): string | undefined {
 	const found: string[] = [];
 	for (const [key, value] of Object.entries(env)) {
 		const name = envName(key);
-		if ((name === "ANTHROPIC_API_KEY" && value) || conflictingRoute(name, value)) found.push(name);
+		if (name === "ANTHROPIC_API_KEY" ? Boolean(value) : conflictingRoute(name, value)) found.push(name);
 	}
 	if (!found.length) return undefined;
-	return `claude-bridge: ${found.join(", ")} may route Claude Code away from your Claude login. ` +
-		`Set provider.billing to "subscription" to require SDK subscription metadata before sending a prompt.`;
+	return `claude-bridge: ${found.join(", ")} can override your saved Claude subscription login. This provider will refuse to send prompts until the conflicting environment settings are removed.`;
 }
 
 function findEnvKey(env: NodeJS.ProcessEnv, name: string): string | undefined {
@@ -149,40 +147,22 @@ function setEnvKey(env: NodeJS.ProcessEnv, name: string, value: string): void {
 }
 
 export function ccChildEnv(opts: ChildEnvOptions = {}, parent: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-	const billing = opts.billing ?? "inherit";
 	const env: NodeJS.ProcessEnv = { ...parent };
 	if (getEnvValue(env, "CLAUDECODE")) for (const name of PARENT_SESSION_VARS) deleteEnvKey(env, name);
-	// Replace any inherited parent marker (including sdk-cli/cli) with this
-	// bridge's own identity. Applied to every child created through ccChildEnv:
-	// provider turns, summaries, AskClaude, account probes and cache refreshes.
+	// Replace any inherited parent marker (including sdk-ts/sdk-cli) with this
+	// bridge's own identity for every provider, summary, AskClaude and cache request.
 	setEnvKey(env, "CLAUDE_CODE_ENTRYPOINT", BRIDGE_ENTRYPOINT);
-	if (billing === "subscription") {
-		for (const name of NON_SUBSCRIPTION_AUTH_VARS) deleteEnvKey(env, name);
-	}
-	if (billing === "apiKey") {
-		const apiKeyName = findEnvKey(env, "ANTHROPIC_API_KEY") ?? "ANTHROPIC_API_KEY";
-		if (!env[apiKeyName]) {
-			throw new Error(
-				'claude-bridge: provider.billing is "apiKey" but ANTHROPIC_API_KEY is not set. ' +
-				'Export a Claude Console key or choose a different billing mode.',
-			);
-		}
-	}
-	// Identify the bridge in Claude Code's User-Agent, the way the Agent SDK documents
-	// for apps built on it. Requests stay honestly attributed; nothing is spoofed.
+	// Identify the actual host in the Agent SDK's documented User-Agent field.
 	if (opts.clientApp) setEnvKey(env, "CLAUDE_AGENT_SDK_CLIENT_APP", opts.clientApp);
-	// Claude Code's documented TTL controls, for both of its request buckets (main
-	// conversation, and side requests such as titles). On a subscription it would
-	// otherwise write 1h entries, billed at 2x input against 1.25x for 5m; measured on
-	// real bridge sessions, 5m came out ~10% cheaper, misses from longer pauses included.
+	// Five-minute cache entries are cheaper to write on a subscription than one-hour
+	// entries. The SDK's documented variables cover both the main and subagent buckets.
 	const ttl = opts.promptCacheTtl ?? "5m";
 	if (ttl !== "default") {
 		setEnvKey(env, "CLAUDE_CODE_PROMPT_CACHE_TTL", ttl);
 		setEnvKey(env, "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL", ttl);
 	}
-	// NONESSENTIAL_TRAFFIC also stops Claude Code fetching the feature flag that turns on
-	// fine-grained tool streaming, so tool input (a write's content) would arrive in one
-	// piece after Claude finished generating it. An explicit "0" from the user still opts out.
+	// Nonessential traffic disables the feature-flag fetch that enables streamed tool
+	// input. Restore that documented feature unless the user explicitly disabled it.
 	if (getEnvValue(env, "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING") === undefined) {
 		setEnvKey(env, "CLAUDE_CODE_ENABLE_FINE_GRAINED_TOOL_STREAMING", "1");
 	}
