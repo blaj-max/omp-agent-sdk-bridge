@@ -22,11 +22,30 @@ An [Oh My Pi](https://omp.sh) extension that runs Claude as an OMP model provide
 | | |
 | --- | --- |
 | 🧠 **Every Claude model in `/model`** | Fable, Opus, Sonnet and Haiku from OMP's catalog, including new ones the daily refresh finds. |
-| 🪟 **1M and 200K, side by side** | Each model with both windows gets a labelled entry for each. Choose per model, or limit the list with one setting. |
+| 🪟 **1M and 200K, labelled** | Models with both windows list each one as its own labelled entry, so you always know which context you're using. |
 | 🧩 **Your OMP setup, verbatim** | `PERSONALITY.md`, skills, rules, AGENTS.md, context files and `APPEND_SYSTEM.md` reach Claude as written. |
-| 🔐 **Subscription-only auth** | Every prompt waits for the Agent SDK to confirm your Claude subscription. API-key and gateway routes are refused before anything is sent. |
-| 🛑 **Extra Usage guard** | Exhausting included usage stops the turn. Paid Extra Usage happens only if you turn on **Allow Extra Usage**. |
+| 🔐 **Your Claude subscription** | Uses the login you already made in Claude Code. Every prompt waits for the Agent SDK to confirm it. API-key and gateway routes are refused before anything is sent. |
+| 🛑 **Extra Usage stays off** | Exhausting included usage stops the turn. Paid Extra Usage runs only if you turn on **Allow Extra Usage**. |
 | 🤝 **AskClaude** | When another provider is active, hand a review or question to Claude (read-only by default). |
+
+### 🚀 Quick start
+
+1. Install Claude Code and sign in with your Claude subscription:
+
+   ```bash
+   claude
+   /login
+   ```
+
+2. Install the bridge in OMP, then restart OMP:
+
+   ```bash
+   omp plugin install git:github.com/blaj-max/omp-agent-sdk-bridge
+   ```
+
+3. Open `/model` and pick a Claude model.
+
+The bridge doesn't offer its own login. Settings live in OMP's **Settings → Plugins → omp-agent-sdk-bridge → Configure**.
 
 Requires OMP 19.3.0 or newer and a working Claude Code login. The offline contract suite runs against OMP 19.7.0; the previously advertised 18.15 release lacks required extension APIs.
 
