@@ -94,25 +94,38 @@ To try it without installing: `omp -e /path/to/omp-agent-sdk-bridge/src/index.ts
 
 ## Models and context windows
 
-The picker follows OMP's Anthropic catalog. OMP refreshes that catalog daily, and the bridge builds the picker from the refreshed list when OMP loads it, so a new Claude model appears the next time OMP starts after the refresh that found it, without waiting for an OMP or bridge release. Dated snapshot ids are hidden, and so is Mythos (not served to claude.ai plans; set `provider.excludeModels: []` to show it).
+The picker follows OMP's Anthropic catalog. OMP refreshes that catalog daily, and the bridge builds the picker from the refreshed list when OMP loads it, so a new Claude model appears the next time OMP starts after the refresh that found it. Dated snapshot ids are hidden, and so is Mythos (not served to claude.ai plans; set `provider.excludeModels: []` to show it).
 
-Every model with both runtimes gets **two picker entries**, one labelled 1M and one labelled 200K. The unsuffixed entry is the default and follows `provider.contextWindow` (`auto` by default) and `provider.forceTwoHundredK`; the other gets a `-1m` or `-200k` suffix. `provider.exposeWindows` chooses which windows are listed: `both` (default), `1m`, or `200k`. You can still choose the window per model in `/model`.
+Every model with two context windows lists **both**, each labelled and each with its own id. There is no unsuffixed entry for those models, so you always see which window a request uses:
 
-| Model | Picker entries |
+- `Claude Opus 5.5 (1M)` → `claude-opus-5-5-1m`
+- `Claude Opus 5.5 (200K)` → `claude-opus-5-5-200k`
+
+A model with only one window keeps its plain id and name.
+
+| Model | Entries in `/model` (default `both`) |
 | --- | --- |
-| Fable 5 / 5.1 / 5.2, Opus 5.5 / 5 / 4.8, Sonnet 5.5 / 5, Haiku 5.5 | 1M + 200K; 1M is the default |
-| Opus 4.7 | one, 1M (Claude Code serves no 200K runtime for it) |
-| Opus 4.6 | 200K + 1M; 200K is the default. 1M is offered, but some accounts get it and others are refused |
-| Sonnet 4.6 | 200K + 1M; 200K is the default. 1M is offered, with the same account-dependent entitlement |
-| Haiku 4.5 and other 200K-only models | one, 200K |
-| new models the catalog lists at 1M | 1M + 200K; 1M is the default unless pinned to 200K |
+| Fable 5 / 5.1 / 5.2, Opus 5.5 / 5 / 4.8, Sonnet 5.5 / 5, Haiku 5.5 | 1M and 200K, both labelled |
+| Opus 4.6, Sonnet 4.6 | 1M and 200K, both labelled. 1M is only served on accounts entitled to it |
+| Opus 4.7 | one, 1M, plain id |
+| Haiku 4.5 and other 200K-only models | one, 200K, plain id |
+| new models the catalog lists at 1M | 1M and 200K, both labelled |
 
-The unsuffixed id is whichever window is the default; the other entry is explicitly labelled and gets the corresponding suffix. Picking either entry changes only that model choice. Settings below are optional, not prerequisites for accessing either window.
+### `provider.exposeWindows`
 
-**Usable window.** Claude Code refuses requests locally at `window − 23K` (977K on 1M, 177K on 200K). The bridge registers that usable size, so OMP's auto-compaction fires before Claude Code would refuse. Where a model has both windows, the picker label still names the served one.
+Choose which windows the picker shows:
 
-Thinking levels map to Claude Code's effort, clamped to what each model supports (e.g. `xhigh` on Sonnet 4.6 sends `high`). `off` really turns thinking off.
-Changing just the effort level takes effect on the running Claude query before the next tool results or prompt, even in unsaved sessions. It doesn't rebuild the transcript or change your Claude Code defaults. Switching thinking on or off or changing its display mode still requires a new query.
+| Value | What `/model` lists |
+| --- | --- |
+| `both` (default) | Every window a model has, labelled, each with its suffix. |
+| `1m` | Only the 1M window, as the plain id. A model without 1M (Haiku) still lists its 200K. |
+| `200k` | Only the 200K window, as the plain id. A model without 200K (Opus 4.7) still lists its 1M. |
+
+With `both`, a configuration that names a two-window model by its plain id (for example `modelRoles` set to `claude-bridge/claude-opus-5-5`) fails with an error that names the suffixed ids to use instead.
+
+### No silent fallback
+
+A selected window is the window the request uses. If Claude Code refuses a 1M request (for example, your account isn't entitled to it), the turn fails with Claude Code's error. The bridge does not retry at 200K. Pick the 200K entry for that model instead.
 
 ## What reaches Claude
 
@@ -194,14 +207,8 @@ Open OMP's Settings window, select **Plugins**, choose **omp-agent-sdk-bridge**,
 | --- | --- | --- |
 | Allow Extra Usage | Off | Stop when included subscription usage is exhausted unless you explicitly opt in to paid Extra Usage. |
 | Prompt Cache Lifetime | `5m` | `5m` is the lower-cost default; `1h` may help when you resume after long idle gaps; `default` leaves Claude Code's choice. |
-| Context Windows Shown | `both` | Which windows `/model` lists: `both`, `1m` only, or `200k` only. Models that only have one window still appear. |
-| Default Context Window | `auto` | Which window the unsuffixed model id uses: `auto`, `1m` or `200k`. |
+| Context Windows Shown | `both` | Which windows `/model` lists: `both` (labelled and suffixed), `1m` or `200k` (listed as the plain id). See [Models and context windows](#models-and-context-windows). |
 
-The `/model` picker lists the windows selected above. Choose the window per model in `/model`; no setting is required for either window.
-
-Advanced options remain available in `~/.omp/agent/claude-bridge.json`. Project-level `.omp/claude-bridge.json` can only narrow AskClaude permissions; provider and authentication settings are global-only. The example file documents advanced options, not required setup.
-
-**AskClaude** can be configured in the advanced file: `enabled` (true), `defaultMode` (`"read"`), `defaultModel` (`"opus"`), `defaultIsolated` (false), `allowFullMode` (true), and `forward` (personality off by default; skills are never forwarded).
 ## How it works
 
 - **Provider turns**: Claude Code runs with its built-in tools off. OMP's tools are served over an in-process MCP server; Claude Code may call only those (`dontAsk` with an allow rule for that one server), and OMP executes them with its own approvals.

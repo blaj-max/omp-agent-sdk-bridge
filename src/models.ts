@@ -9,17 +9,15 @@
 //
 // Deliberately free of runtime imports so tests can load it without OMP.
 
-export type ContextWindowMode = "auto" | "1m" | "200k";
 export type WindowKind = "1m" | "200k";
-/** Which windows the picker offers. "both" lists every window a model supports. */
+/**
+ * "both": every model with two windows lists both, labelled, each with a suffix.
+ * "1m" / "200k": only that window is listed, as the plain id. A model without it still lists its other window.
+ */
 export type WindowExposure = "both" | "1m" | "200k";
 
 export type LongContextSettings = {
-	/** Which windows appear in `/model`. The unsuffixed id still follows `contextWindow`. */
 	exposeWindows: WindowExposure;
-	contextWindow: ContextWindowMode;
-	/** Model ids pinned to a 200K default (bare id) — escape hatch for a model Claude Code won't serve at 1M. */
-	forceTwoHundredK?: string[];
 };
 
 export type ClaudeCodeRuntimeModel = {
@@ -37,7 +35,7 @@ export const ONE_M_CONTEXT = 1_000_000;
 // - `[1m]` is the reliable way to request 1M; bare ids serve 200K.
 // - An unentitled `[1m]` id is rejected outright (400/429) on every turn. Every
 //   model since Opus 4.7 has had 1M included on every plan, so a new model the
-//   catalog lists at 1M defaults to it; `forceTwoHundredK` pins one that doesn't.
+//   catalog lists at 1M is offered at 1M; an account that is refused it gets the error.
 // Sources: pi-claude-bridge diag/CONTEXT-SIZE.md (through 2026-10-30) and the
 // omp-claude-bridge 0.8 measurements.
 
@@ -77,16 +75,13 @@ export function runtimeFor(id: string, kind: WindowKind, catalogWindow?: number)
 	return hasOneMRuntime(id, catalogWindow) ? { cliModelId: `${id}[1m]`, servedWindow: ONE_M_CONTEXT } : null;
 }
 
-/** Window the unsuffixed id should use under the current settings. */
-export function defaultWindowFor(id: string, settings: LongContextSettings, catalogWindow?: number): WindowKind {
-	const available = (k: WindowKind) => runtimeFor(id, k, catalogWindow) != null;
-	let preferred: WindowKind;
-	if (settings.forceTwoHundredK?.includes(id)) preferred = "200k";
-	else if (settings.contextWindow !== "auto") preferred = settings.contextWindow;
-	else if (ENTITLEMENT_VARIES_ONE_M.has(id)) preferred = "200k";
-	else preferred = hasOneMRuntime(id, catalogWindow) ? "1m" : "200k"; // new models: trust the catalog
-	if (available(preferred)) return preferred;
-	return preferred === "1m" ? "200k" : "1m";
+/** Windows `/model` lists for a model under the current exposure setting. */
+export function shownWindows(id: string, settings: LongContextSettings, catalogWindow?: number): WindowKind[] {
+	const available = (["1m", "200k"] as WindowKind[]).filter((k) => runtimeFor(id, k, catalogWindow) != null);
+	if (settings.exposeWindows === "both") return available;
+	const only = available.filter((k) => k === settings.exposeWindows);
+	// A model that lacks the requested window (Haiku under "1m") still lists the one it has.
+	return only.length ? only : available;
 }
 
 // --- Effective window ---
@@ -173,20 +168,14 @@ export function buildVariantModels<T extends { id: string; name: string; context
 ): T[] {
 	const result: T[] = [];
 	for (const m of models) {
-		const available = (["1m", "200k"] as WindowKind[]).filter((k) => runtimeFor(m.id, k, m.contextWindow) != null);
-		const wanted = settings.exposeWindows === "both" ? available : available.filter((k) => k === settings.exposeWindows);
-		// A model with none of the exposed windows (e.g. Haiku under "1m") still gets its own.
-		const shown = wanted.length ? wanted : available;
-		const preferred = defaultWindowFor(m.id, settings, m.contextWindow);
-		const defaultKind = shown.includes(preferred) ? preferred : shown[0];
-		const kinds: WindowKind[] = [defaultKind, ...shown.filter((k) => k !== defaultKind)];
-		const variants = kinds.map((kind) => ({ kind, runtime: runtimeFor(m.id, kind, m.contextWindow)! }));
-		// A window label only means something when there is another window to pick.
-		const labelled = variants.length > 1;
-		for (const { kind, runtime } of variants) {
+		const shown = shownWindows(m.id, settings, m.contextWindow);
+		// Two listed windows: both get a label and a suffix, and no plain id. One window: plain id, no label.
+		const labelled = shown.length > 1;
+		for (const kind of shown) {
+			const runtime = runtimeFor(m.id, kind, m.contextWindow)!;
 			result.push({
 				...m,
-				id: kind === defaultKind ? m.id : `${m.id}-${kind}`,
+				id: labelled ? `${m.id}-${kind}` : m.id,
 				name: labelled
 					? `${plainName(m.name)} (${runtime.servedWindow >= ONE_M_CONTEXT ? "1M" : "200K"})`
 					: plainName(m.name),
@@ -197,10 +186,17 @@ export function buildVariantModels<T extends { id: string; name: string; context
 	return result;
 }
 
-/** Runtime for a registered (possibly suffixed) picker id. */
+/** Runtime for a registered picker id. A bare id is accepted only when the model lists one window. */
 export function resolveRuntime(registeredId: string, settings: LongContextSettings, catalogWindow?: number): ClaudeCodeRuntimeModel {
 	const { baseId, forced } = parseVariantId(registeredId);
-	const kind = forced ?? defaultWindowFor(baseId, settings, catalogWindow);
+	let kind = forced;
+	if (!kind) {
+		const shown = shownWindows(baseId, settings, catalogWindow);
+		if (shown.length !== 1) {
+			throw new Error(`claude-bridge: ${baseId} lists two windows; use ${baseId}-1m or ${baseId}-200k`);
+		}
+		kind = shown[0];
+	}
 	const runtime = runtimeFor(baseId, kind, catalogWindow);
 	if (!runtime) throw new Error(`claude-bridge: model ${registeredId} has no Claude Code runtime for a ${kind} window`);
 	return runtime;

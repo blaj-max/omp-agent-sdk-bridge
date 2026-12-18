@@ -49,18 +49,16 @@ test("OMP plugin settings override legacy provider JSON and remain subscription-
 		allowExtraUsage: false,
 		promptCacheTtl: "1h",
 		exposeWindows: "both",
-		contextWindow: "auto",
 	} }));
 	const config = loadConfig(cwd, globalPath, {
 		allowExtraUsage: true,
 		promptCacheTtl: "5m",
 		exposeWindows: "1m",
-		contextWindow: "200k",
 	});
 	assert.equal(config.provider.allowExtraUsage, true);
 	assert.equal(config.provider.promptCacheTtl, "5m");
 	assert.equal(config.provider.exposeWindows, "1m");
-	assert.equal(config.provider.contextWindow, "200k");
+	assert.equal(config.provider.contextWindow, undefined, "the removed default-window key is not kept");
 	assert.equal(config.provider.billing, undefined);
 });
 

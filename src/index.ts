@@ -165,8 +165,6 @@ interface ProviderBinding {
 function longContextFor(settings: ProviderSettings): LongContextSettings {
 	return {
 		exposeWindows: settings.exposeWindows ?? "both",
-		contextWindow: settings.contextWindow ?? "auto",
-		forceTwoHundredK: settings.forceTwoHundredK,
 	};
 }
 

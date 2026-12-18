@@ -2,7 +2,6 @@
   "provider": {
     "allowExtraUsage": false,
     "exposeWindows": "both",
-    "contextWindow": "auto",
     "personaAs": "outputStyle",
     "forward": {
       "personality": true,

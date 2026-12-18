@@ -12,7 +12,7 @@ import type { PromptCacheTtl } from "./child-env.js";
 import { getPluginSettings } from "@oh-my-pi/pi-coding-agent/extensibility/plugins";
 import { homedir } from "node:os";
 import type { AskClaudeMode } from "./askclaude-tools.js";
-import type { ContextWindowMode, WindowExposure } from "./models.js";
+import type { WindowExposure } from "./models.js";
 import { CONFIG_DIR_NAME, getAgentDir } from "@oh-my-pi/pi-utils";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
@@ -44,12 +44,8 @@ export interface Config {
 	provider?: {
 		/** Keep going when a request is billed to Extra Usage. Default false: the turn stops. */
 		allowExtraUsage?: boolean;
-		/** Which windows `/model` lists: "both" (default), "1m" or "200k". */
+		/** "both" (default): every model with 1M and 200K lists both, labelled. "1m" or "200k": list only that window, as the plain id. */
 		exposeWindows?: WindowExposure;
-		/** Which window the unsuffixed model id uses ("auto" = 1M for models that include it, 200K for Opus 4.6 / Sonnet 4.6). */
-		contextWindow?: ContextWindowMode;
-		/** Model ids whose default window is pinned to 200K. */
-		forceTwoHundredK?: string[];
 		/** Substrings of model ids to hide from the picker. Default ["mythos"]. */
 		excludeModels?: string[];
 		/** What of OMP's prompt reaches Claude on the provider path. All on by default. */
@@ -78,7 +74,6 @@ export interface Config {
 }
 
 const CACHE_TTLS = new Set(["5m", "1h", "default"]);
-const WINDOW_MODES = new Set(["auto", "1m", "200k"]);
 const ASK_MODES = new Set(["read", "none", "full"]);
 const FORWARD_KEYS = ["personality", "skills", "projectContext", "appendText"] as const;
 
@@ -113,13 +108,13 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 		warn("claude-bridge: provider.billing is no longer supported; this bridge now requires a Claude subscription login");
 		delete (p as Record<string, unknown>).billing;
 	}
-	for (const key of ["plan", "longContextExtraUsage"] as const) {
+	for (const key of ["plan", "longContextExtraUsage", "contextWindow", "forceTwoHundredK"] as const) {
 		if (p && typeof p === "object" && key in p) {
-			warn(`claude-bridge: provider.${key} is no longer used; use provider.exposeWindows or the /model picker`);
+			warn(`claude-bridge: provider.${key} is no longer used; provider.exposeWindows controls the picker, and every model with two windows lists both`);
 			delete (p as Record<string, unknown>)[key];
 		}
 	}
-	for (const key of ["excludeModels", "forceTwoHundredK"] as const) {
+	for (const key of ["excludeModels"] as const) {
 		const value = p[key];
 		if (value !== undefined && !(Array.isArray(value) && value.every((item) => typeof item === "string"))) {
 			warn(`claude-bridge: invalid provider.${key}: expected an array of strings, using default`);
@@ -150,10 +145,6 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 			warn(`claude-bridge: invalid provider.${key}: expected a boolean, using ${fallback}`);
 			p[key] = fallback;
 		}
-	}
-	if (p.contextWindow !== undefined && !WINDOW_MODES.has(p.contextWindow)) {
-		warn('claude-bridge: invalid provider.contextWindow, using "auto"');
-		delete p.contextWindow;
 	}
 	if (p.personaAs !== undefined && p.personaAs !== "outputStyle" && p.personaAs !== "append") {
 		warn('claude-bridge: invalid provider.personaAs, using "outputStyle"');
@@ -201,7 +192,7 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 }
 
 const PLUGIN_SETTINGS_NAME = "omp-agent-sdk-bridge";
-const UI_PROVIDER_KEYS = ["allowExtraUsage", "promptCacheTtl", "exposeWindows", "contextWindow"] as const;
+const UI_PROVIDER_KEYS = ["allowExtraUsage", "promptCacheTtl", "exposeWindows"] as const;
 
 /**
  * OMP's native Settings → Plugins editor stores these common provider controls in

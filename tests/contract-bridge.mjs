@@ -1165,7 +1165,7 @@ console.log("ok   an idle in-memory query takes the user's prompt and its hidden
 	try {
 		for (const window of ["1m", "200k"]) {
 			const config = JSON.parse(original);
-			config.provider = { ...config.provider, contextWindow: window };
+			config.provider = { ...config.provider, exposeWindows: window };
 			writeFileSync(configPath, JSON.stringify(config));
 			const observer = {
 				path: "fixture-model-observer", resolvedPath: "fixture-model-observer", error: null,
