@@ -74,15 +74,19 @@ export function isSubscriptionAccount(info: AccountInfo): info is AccountInfo & 
 
 /** Only use SDK metadata; never read a saved login, invoke a key helper, or report values. */
 export function checkSubscriptionRoute(env: NodeJS.ProcessEnv, info: AccountInfo): void {
-	const conflict = Object.keys(env).find((name) => {
+	const conflicts = [...new Set(Object.keys(env).flatMap((name) => {
 		const normalized = envName(name);
-		return normalized === "ANTHROPIC_API_KEY" ? Boolean(env[name]) : conflictingRoute(normalized, env[name]);
-	});
-	if (conflict || !isSubscriptionAccount(info)) {
-		const reason = conflict
-			? `${envName(conflict)} is set and can override the saved Claude login`
+		const conflicting = normalized === "ANTHROPIC_API_KEY" ? Boolean(env[name]) : conflictingRoute(normalized, env[name]);
+		return conflicting ? [normalized] : [];
+	}))].sort();
+	if (conflicts.length || !isSubscriptionAccount(info)) {
+		const reason = conflicts.length
+			? `${conflicts.join(", ")} ${conflicts.length === 1 ? "is" : "are"} set in the environment that launched OMP and can override the saved Claude login`
 			: "the Agent SDK did not confirm a first-party Claude subscription login";
-		throw new Error(`claude-bridge: this provider only uses your Claude subscription; ${reason}. No prompt was sent. Check ` + "`claude /status`" + ` and remove conflicting API/gateway settings from the environment.`);
+		const fix = conflicts.length
+			? `Unset ${conflicts.join(" and ")} in the shell, direnv or IDE launch configuration that started OMP, then restart OMP. `
+			: "";
+		throw new Error(`claude-bridge: this provider only uses your Claude subscription; ${reason}. No prompt was sent. ${fix}Check \`claude /status\` to confirm the login.`);
 	}
 }
 

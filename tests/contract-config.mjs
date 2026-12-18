@@ -48,19 +48,19 @@ test("OMP plugin settings override legacy provider JSON and remain subscription-
 	writeFileSync(globalPath, JSON.stringify({ provider: {
 		allowExtraUsage: false,
 		promptCacheTtl: "1h",
-		plan: "pro",
-		longContextExtraUsage: false,
+		exposeWindows: "both",
+		contextWindow: "auto",
 	} }));
 	const config = loadConfig(cwd, globalPath, {
 		allowExtraUsage: true,
 		promptCacheTtl: "5m",
-		plan: "max",
-		longContextExtraUsage: true,
+		exposeWindows: "1m",
+		contextWindow: "200k",
 	});
 	assert.equal(config.provider.allowExtraUsage, true);
 	assert.equal(config.provider.promptCacheTtl, "5m");
-	assert.equal(config.provider.plan, "max");
-	assert.equal(config.provider.longContextExtraUsage, true);
+	assert.equal(config.provider.exposeWindows, "1m");
+	assert.equal(config.provider.contextWindow, "200k");
 	assert.equal(config.provider.billing, undefined);
 });
 
@@ -174,14 +174,14 @@ test("malformed opt-ins and explicit full-mode restrictions fail closed", (t) =>
 	const warnings = [];
 	t.mock.method(console, "error", (message) => warnings.push(message));
 	const config = loadFixture(t, {
-		provider: { allowExtraUsage: "false", claudeHooks: "false", longContextExtraUsage: 1, strictMcpConfig: null },
+		provider: { allowExtraUsage: "false", claudeHooks: "false", strictMcpConfig: null, exposeWindows: "all" },
 		askClaude: { defaultMode: "full" },
 	}, {
 		askClaude: { allowFullMode: "false" },
 	});
 	assert.equal(config.provider.allowExtraUsage, false);
 	assert.equal(config.provider.claudeHooks, false);
-	assert.equal(config.provider.longContextExtraUsage, false);
+	assert.equal(config.provider.exposeWindows, undefined, "an invalid exposure falls back to the default");
 	assert.equal(config.provider.strictMcpConfig, true);
 	assert.equal(config.askClaude.allowFullMode, false);
 	assert.equal(config.askClaude.defaultMode, "read");

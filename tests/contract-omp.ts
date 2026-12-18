@@ -56,7 +56,7 @@ try {
 	const config = await loadConfig(join(agentDir, "proj"));
 	console.error = origError;
 	check("project file cannot set provider settings",
-		config.provider?.pathToClaudeCodeExecutable === undefined && config.provider?.plan === "max",
+		config.provider?.pathToClaudeCodeExecutable === undefined && config.provider?.exposeWindows === "1m",
 		JSON.stringify(config.provider));
 	check("project file cannot widen AskClaude to full mode", config.askClaude?.defaultMode === "read", JSON.stringify(config.askClaude));
 	check("project file can still set harmless AskClaude fields", config.askClaude?.label === "Project label");

@@ -21,7 +21,7 @@ const CATALOG = [
 
 const ONE_M = 1_000_000 - 23_000;
 const TWO_K = 200_000 - 23_000;
-const settings = (contextWindow = "auto", extra = {}) => ({ plan: "pro", longContextExtraUsage: false, contextWindow, ...extra });
+const settings = (contextWindow = "auto", extra = {}) => ({ exposeWindows: "both", contextWindow, ...extra });
 const MODELS = buildModels(CATALOG);
 const byId = (s) => Object.fromEntries(buildVariantModels(MODELS, s).map((m) => [m.id, m]));
 
@@ -66,11 +66,9 @@ test("auto: opus-4-7's bare id is 1M and it has no 200K runtime", () => {
 	assert.equal(claudeCodeModelId({ id: "claude-opus-4-7" }, settings()), "claude-opus-4-7");
 });
 
-test("auto: plan-gated models follow plan / extra usage", () => {
+test("auto: Opus 4.6 and Sonnet 4.6 default to 200K for every account; 1M stays pickable", () => {
 	assert.equal(byId(settings())["claude-opus-4-6"].contextWindow, TWO_K);
-	assert.equal(byId(settings("auto", { plan: "max" }))["claude-opus-4-6"].contextWindow, ONE_M);
 	assert.equal(byId(settings())["claude-sonnet-4-6"].contextWindow, TWO_K);
-	assert.equal(byId(settings("auto", { longContextExtraUsage: true }))["claude-sonnet-4-6"].contextWindow, ONE_M);
 	// The other window is always pickable.
 	assert.equal(byId(settings())["claude-opus-4-6-1m"].contextWindow, ONE_M);
 	// Only a real pair is labelled with its window.
@@ -119,6 +117,30 @@ test("forceTwoHundredK changes the default while preserving both variants", () =
 	assert.equal(claudeCodeModelId({ id: "claude-sonnet-5-5" }, s), "claude-sonnet-5-5");
 	assert.equal(m["claude-opus-5-5"].contextWindow, ONE_M);
 	assert.equal(m["claude-opus-5-5-200k"].contextWindow, TWO_K);
+});
+
+test("exposeWindows 1m lists only 1M entries; the unsuffixed id is 1M, 200K-only models keep theirs", () => {
+	const s = settings("auto", { exposeWindows: "1m" });
+	const m = byId(s);
+	assert.equal(m["claude-opus-5-5"].contextWindow, ONE_M);
+	assert.equal(m["claude-opus-5-5"].name, "Claude Opus 5.5", "a single entry is unlabelled");
+	assert.ok(!m["claude-opus-5-5-200k"]);
+	assert.equal(m["claude-opus-4-6"].contextWindow, ONE_M, "entitlement-varying model is 1M when only 1M is exposed");
+	assert.ok(!m["claude-opus-4-6-200k"]);
+	assert.equal(m["claude-haiku-4-5"].contextWindow, TWO_K, "a model without 1M still appears");
+	assert.equal(m["claude-haiku-4-5"].name, "Claude Haiku 4.5");
+});
+
+test("exposeWindows 200k lists only 200K entries, even for models that default to 1M", () => {
+	const m = byId(settings("auto", { exposeWindows: "200k" }));
+	assert.equal(m["claude-opus-5-5"].contextWindow, TWO_K);
+	assert.ok(!m["claude-opus-5-5-1m"]);
+	assert.equal(m["claude-opus-4-7"].contextWindow, ONE_M, "opus-4-7 has only a 1M runtime, so it stays");
+});
+
+test("suffixed variant ids still resolve when their window is not exposed", () => {
+	const s = settings("auto", { exposeWindows: "1m" });
+	assert.equal(claudeCodeModelId({ id: "claude-opus-5-5-200k" }, s), "claude-opus-5-5");
 });
 
 test("suffixed variant ids map to the matching runtime", () => {

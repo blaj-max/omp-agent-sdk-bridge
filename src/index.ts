@@ -164,8 +164,7 @@ interface ProviderBinding {
 
 function longContextFor(settings: ProviderSettings): LongContextSettings {
 	return {
-		plan: settings.plan ?? "pro",
-		longContextExtraUsage: settings.longContextExtraUsage ?? false,
+		exposeWindows: settings.exposeWindows ?? "both",
 		contextWindow: settings.contextWindow ?? "auto",
 		forceTwoHundredK: settings.forceTwoHundredK,
 	};

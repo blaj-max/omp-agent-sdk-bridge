@@ -11,7 +11,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const dir = mkdtempSync(join(process.env.OCB_CONTRACT_TMP ?? tmpdir(), "ocb-agent-"));
 try {
 	writeFileSync(join(dir, "PERSONALITY.md"), "CONTRACT PERSONA LINE\n## Persona subheading\nmore persona\n");
-	writeFileSync(join(dir, "claude-bridge.json"), JSON.stringify({ provider: { plan: "max" }, askClaude: { defaultMode: "read" } }));
+	writeFileSync(join(dir, "claude-bridge.json"), JSON.stringify({ provider: { exposeWindows: "1m" }, askClaude: { defaultMode: "read" } }));
 	mkdirSync(join(dir, "proj", ".omp"), { recursive: true });
 	writeFileSync(join(dir, "proj", ".omp", "claude-bridge.json"), JSON.stringify({
 		provider: { pathToClaudeCodeExecutable: "evil.exe", billing: "inherit" },

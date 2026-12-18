@@ -11,10 +11,12 @@
 
 export type ContextWindowMode = "auto" | "1m" | "200k";
 export type WindowKind = "1m" | "200k";
+/** Which windows the picker offers. "both" lists every window a model supports. */
+export type WindowExposure = "both" | "1m" | "200k";
 
 export type LongContextSettings = {
-	plan: "pro" | "max";
-	longContextExtraUsage: boolean;
+	/** Which windows appear in `/model`. The unsuffixed id still follows `contextWindow`. */
+	exposeWindows: WindowExposure;
 	contextWindow: ContextWindowMode;
 	/** Model ids pinned to a 200K default (bare id) — escape hatch for a model Claude Code won't serve at 1M. */
 	forceTwoHundredK?: string[];
@@ -55,17 +57,16 @@ const MEASURED_ONE_M = new Set([
 /** Bare id already serves 1M, and no 200K runtime exists. */
 const BARE_IS_ONE_M = new Set(["claude-opus-4-7"]);
 
-/** `[1m]` works, but only on some plans. */
-const PLAN_GATED_ONE_M: Record<string, (s: LongContextSettings) => boolean> = {
-	// 1M on Max / Extra Usage; 429 on Pro without it.
-	"claude-opus-4-6": (s) => s.plan === "max" || s.longContextExtraUsage,
-	// 1M with Extra Usage only.
-	"claude-sonnet-4-6": (s) => s.longContextExtraUsage,
-};
+/**
+ * `[1m]` is offered, but entitlement varies by account (some accounts get it, some
+ * are rejected with 400/429). These keep 200K as the unsuffixed default; the 1M
+ * entry is still in the picker for accounts that have it.
+ */
+const ENTITLEMENT_VARIES_ONE_M = new Set(["claude-opus-4-6", "claude-sonnet-4-6"]);
 
 /** Is a 1M runtime known or plausible (catalog says 1M) for this model? */
 function hasOneMRuntime(id: string, catalogWindow: number | undefined): boolean {
-	return MEASURED_ONE_M.has(id) || BARE_IS_ONE_M.has(id) || id in PLAN_GATED_ONE_M || (catalogWindow ?? 0) >= ONE_M_CONTEXT;
+	return MEASURED_ONE_M.has(id) || BARE_IS_ONE_M.has(id) || ENTITLEMENT_VARIES_ONE_M.has(id) || (catalogWindow ?? 0) >= ONE_M_CONTEXT;
 }
 
 export function runtimeFor(id: string, kind: WindowKind, catalogWindow?: number): ClaudeCodeRuntimeModel | null {
@@ -82,7 +83,7 @@ export function defaultWindowFor(id: string, settings: LongContextSettings, cata
 	let preferred: WindowKind;
 	if (settings.forceTwoHundredK?.includes(id)) preferred = "200k";
 	else if (settings.contextWindow !== "auto") preferred = settings.contextWindow;
-	else if (PLAN_GATED_ONE_M[id]) preferred = PLAN_GATED_ONE_M[id](settings) ? "1m" : "200k";
+	else if (ENTITLEMENT_VARIES_ONE_M.has(id)) preferred = "200k";
 	else preferred = hasOneMRuntime(id, catalogWindow) ? "1m" : "200k"; // new models: trust the catalog
 	if (available(preferred)) return preferred;
 	return preferred === "1m" ? "200k" : "1m";
@@ -172,12 +173,14 @@ export function buildVariantModels<T extends { id: string; name: string; context
 ): T[] {
 	const result: T[] = [];
 	for (const m of models) {
-		const defaultKind = defaultWindowFor(m.id, settings, m.contextWindow);
-		const kinds: WindowKind[] = [defaultKind, defaultKind === "1m" ? "200k" : "1m"];
-		const variants = kinds.flatMap((kind) => {
-			const runtime = runtimeFor(m.id, kind, m.contextWindow);
-			return runtime ? [{ kind, runtime }] : [];
-		});
+		const available = (["1m", "200k"] as WindowKind[]).filter((k) => runtimeFor(m.id, k, m.contextWindow) != null);
+		const wanted = settings.exposeWindows === "both" ? available : available.filter((k) => k === settings.exposeWindows);
+		// A model with none of the exposed windows (e.g. Haiku under "1m") still gets its own.
+		const shown = wanted.length ? wanted : available;
+		const preferred = defaultWindowFor(m.id, settings, m.contextWindow);
+		const defaultKind = shown.includes(preferred) ? preferred : shown[0];
+		const kinds: WindowKind[] = [defaultKind, ...shown.filter((k) => k !== defaultKind)];
+		const variants = kinds.map((kind) => ({ kind, runtime: runtimeFor(m.id, kind, m.contextWindow)! }));
 		// A window label only means something when there is another window to pick.
 		const labelled = variants.length > 1;
 		for (const { kind, runtime } of variants) {

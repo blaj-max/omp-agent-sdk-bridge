@@ -1,16 +1,32 @@
-# omp-agent-sdk-bridge
+<div align="center">
 
-> **Actively maintained fork** of [DevVig/omp-claude-bridge](https://github.com/DevVig/omp-claude-bridge). Made for OMP 19.7.0 (works with 19.3.0+) and the current Claude Agent SDK, with subscription-only auth validation, prompt-cache optimizations, session reuse and usage diagnostics. See the [CHANGELOG](CHANGELOG.md).
+# ⚡ omp-agent-sdk-bridge
+
+**Your Claude subscription, inside Oh My Pi.**
+
+[![version](https://img.shields.io/badge/version-0.12.0-blueviolet?style=for-the-badge)](CHANGELOG.md)
+[![OMP](https://img.shields.io/badge/OMP-19.3%2B-orange?style=for-the-badge)](https://omp.sh)
+[![Agent SDK](https://img.shields.io/badge/Claude%20Agent%20SDK-0.3.350-d97757?style=for-the-badge)](https://github.com/anthropics/claude-agent-sdk-typescript)
+[![license](https://img.shields.io/badge/license-MIT-green?style=for-the-badge)](LICENSE)
+
+</div>
+
+An [Oh My Pi](https://omp.sh) extension that runs Claude as an OMP model provider through the official [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript). OMP keeps its TUI, tools, approvals, sessions and memory. Claude Code's unmodified binary handles each model turn under **your own** Claude login.
+
+> **Actively maintained fork** of [DevVig/omp-claude-bridge](https://github.com/DevVig/omp-claude-bridge), for OMP 19.7.0 (works with 19.3.0+) and the current Agent SDK. See the [CHANGELOG](CHANGELOG.md).
 >
-> Common settings live in OMP's native **Settings → Plugins → omp-agent-sdk-bridge → Configure** screen. You do not need to edit JSON or use OMP's Anthropic `/login` for this integration.
+> Common settings live in OMP's **Settings → Plugins → omp-agent-sdk-bridge → Configure** screen. No JSON editing, and no OMP `/login` needed.
 
-An [Oh My Pi](https://omp.sh) extension that uses the official [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript) to run Claude as an OMP model provider. OMP keeps its TUI, tools, approvals, sessions and memory. Claude Code's unmodified binary handles each model turn under your own Claude login.
+### ✨ What you get
 
-- **Claude in `/model`**: every Claude model in OMP's Anthropic catalog appears automatically (Fable, Opus, Sonnet, Haiku), including new ones from OMP's daily catalog refresh, at 1M wherever your plan includes it.
-- **Your OMP setup reaches Claude**: your `PERSONALITY.md`, skills, rules, AGENTS.md/context files and `APPEND_SYSTEM.md` are forwarded verbatim.
-- **Subscription-only authentication**: every Claude request waits for the Agent SDK to confirm your existing Claude subscription login before forwarding the prompt. API-key and gateway routes are rejected, not silently used.
-- **Extra Usage guard**: included usage exhaustion stops by default; Extra Usage is an explicit toggle in OMP's plugin settings.
-- **AskClaude tool**: when another provider is active, delegate a review or question to Claude (read-only by default).
+| | |
+| --- | --- |
+| 🧠 **Every Claude model in `/model`** | Fable, Opus, Sonnet and Haiku from OMP's catalog, including new ones the daily refresh finds. |
+| 🪟 **1M and 200K, side by side** | Each model with both windows gets a labelled entry for each. Choose per model, or limit the list with one setting. |
+| 🧩 **Your OMP setup, verbatim** | `PERSONALITY.md`, skills, rules, AGENTS.md, context files and `APPEND_SYSTEM.md` reach Claude as written. |
+| 🔐 **Subscription-only auth** | Every prompt waits for the Agent SDK to confirm your Claude subscription. API-key and gateway routes are refused before anything is sent. |
+| 🛑 **Extra Usage guard** | Exhausting included usage stops the turn. Paid Extra Usage happens only if you turn on **Allow Extra Usage**. |
+| 🤝 **AskClaude** | When another provider is active, hand a review or question to Claude (read-only by default). |
 
 Requires OMP 19.3.0 or newer and a working Claude Code login. The offline contract suite runs against OMP 19.7.0; the previously advertised 18.15 release lacks required extension APIs.
 
@@ -80,18 +96,18 @@ To try it without installing: `omp -e /path/to/omp-agent-sdk-bridge/src/index.ts
 
 The picker follows OMP's Anthropic catalog. OMP refreshes that catalog daily, and the bridge builds the picker from the refreshed list when OMP loads it, so a new Claude model appears the next time OMP starts after the refresh that found it, without waiting for an OMP or bridge release. Dated snapshot ids are hidden, and so is Mythos (not served to claude.ai plans; set `provider.excludeModels: []` to show it).
 
-Every model with both runtimes gets **two picker entries**, one labelled 1M and one labelled 200K. The default selected entry follows `provider.contextWindow` / `provider.forceTwoHundredK` and the plan rules below; the alternate gets a `-1m` or `-200k` suffix. You can choose the context size per model in `/model` without changing a global setting.
+Every model with both runtimes gets **two picker entries**, one labelled 1M and one labelled 200K. The unsuffixed entry is the default and follows `provider.contextWindow` (`auto` by default) and `provider.forceTwoHundredK`; the other gets a `-1m` or `-200k` suffix. `provider.exposeWindows` chooses which windows are listed: `both` (default), `1m`, or `200k`. You can still choose the window per model in `/model`.
 
 | Model | Picker entries |
 | --- | --- |
 | Fable 5 / 5.1 / 5.2, Opus 5.5 / 5 / 4.8, Sonnet 5.5 / 5, Haiku 5.5 | 1M + 200K; 1M is the default |
 | Opus 4.7 | one, 1M (Claude Code serves no 200K runtime for it) |
-| Opus 4.6 | 200K + 1M; 1M is the default on Max (`plan: "max"`) or with `longContextExtraUsage` |
-| Sonnet 4.6 | 200K + 1M; 1M is the default with `longContextExtraUsage` |
+| Opus 4.6 | 200K + 1M; 200K is the default. 1M is offered, but some accounts get it and others are refused |
+| Sonnet 4.6 | 200K + 1M; 200K is the default. 1M is offered, with the same account-dependent entitlement |
 | Haiku 4.5 and other 200K-only models | one, 200K |
 | new models the catalog lists at 1M | 1M + 200K; 1M is the default unless pinned to 200K |
 
-The unsuffixed id is whichever window is the default; the other entry is explicitly labelled and gets the corresponding suffix. Picking either entry changes only that model choice. The global settings below remain optional defaults, not prerequisites for accessing 200K.
+The unsuffixed id is whichever window is the default; the other entry is explicitly labelled and gets the corresponding suffix. Picking either entry changes only that model choice. Settings below are optional, not prerequisites for accessing either window.
 
 **Usable window.** Claude Code refuses requests locally at `window − 23K` (977K on 1M, 177K on 200K). The bridge registers that usable size, so OMP's auto-compaction fires before Claude Code would refuse. Where a model has both windows, the picker label still names the served one.
 
@@ -178,10 +194,10 @@ Open OMP's Settings window, select **Plugins**, choose **omp-agent-sdk-bridge**,
 | --- | --- | --- |
 | Allow Extra Usage | Off | Stop when included subscription usage is exhausted unless you explicitly opt in to paid Extra Usage. |
 | Prompt Cache Lifetime | `5m` | `5m` is the lower-cost default; `1h` may help when you resume after long idle gaps; `default` leaves Claude Code's choice. |
-| Plan | `pro` | Set `max` for Max-plan context-window eligibility, including Opus 4.6's 1M default. |
-| Long Context Extra Usage | Off | Offer 1M variants for Opus 4.6 and Sonnet 4.6 on Pro, where 1M may use Extra Usage. |
+| Context Windows Shown | `both` | Which windows `/model` lists: `both`, `1m` only, or `200k` only. Models that only have one window still appear. |
+| Default Context Window | `auto` | Which window the unsuffixed model id uses: `auto`, `1m` or `200k`. |
 
-The `/model` picker still exposes separate **200K** and **1M** entries wherever both runtimes are available. Choose the window per model; no global context-window setting is required.
+The `/model` picker lists the windows selected above. Choose the window per model in `/model`; no setting is required for either window.
 
 Advanced options remain available in `~/.omp/agent/claude-bridge.json`. Project-level `.omp/claude-bridge.json` can only narrow AskClaude permissions; provider and authentication settings are global-only. The example file documents advanced options, not required setup.
 

@@ -12,7 +12,7 @@ import type { PromptCacheTtl } from "./child-env.js";
 import { getPluginSettings } from "@oh-my-pi/pi-coding-agent/extensibility/plugins";
 import { homedir } from "node:os";
 import type { AskClaudeMode } from "./askclaude-tools.js";
-import type { ContextWindowMode } from "./models.js";
+import type { ContextWindowMode, WindowExposure } from "./models.js";
 import { CONFIG_DIR_NAME, getAgentDir } from "@oh-my-pi/pi-utils";
 import { existsSync, readFileSync } from "fs";
 import { join } from "path";
@@ -44,11 +44,9 @@ export interface Config {
 	provider?: {
 		/** Keep going when a request is billed to Extra Usage. Default false: the turn stops. */
 		allowExtraUsage?: boolean;
-		/** "max" enables Opus 4.6 at 1M by default. */
-		plan?: "pro" | "max";
-		/** Opt into metered 1M context for Sonnet 4.6 / Opus 4.6 on Pro. */
-		longContextExtraUsage?: boolean;
-		/** Which window the unsuffixed model id uses. Both stay in the picker. */
+		/** Which windows `/model` lists: "both" (default), "1m" or "200k". */
+		exposeWindows?: WindowExposure;
+		/** Which window the unsuffixed model id uses ("auto" = 1M for models that include it, 200K for Opus 4.6 / Sonnet 4.6). */
 		contextWindow?: ContextWindowMode;
 		/** Model ids whose default window is pinned to 200K. */
 		forceTwoHundredK?: string[];
@@ -115,6 +113,12 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 		warn("claude-bridge: provider.billing is no longer supported; this bridge now requires a Claude subscription login");
 		delete (p as Record<string, unknown>).billing;
 	}
+	for (const key of ["plan", "longContextExtraUsage"] as const) {
+		if (p && typeof p === "object" && key in p) {
+			warn(`claude-bridge: provider.${key} is no longer used; use provider.exposeWindows or the /model picker`);
+			delete (p as Record<string, unknown>)[key];
+		}
+	}
 	for (const key of ["excludeModels", "forceTwoHundredK"] as const) {
 		const value = p[key];
 		if (value !== undefined && !(Array.isArray(value) && value.every((item) => typeof item === "string"))) {
@@ -140,7 +144,7 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 			}
 		}
 	}
-	for (const key of ["allowExtraUsage", "claudeHooks", "longContextExtraUsage", "autoMemoryEnabled", "claudeOutputStyle", "strictMcpConfig"] as const) {
+	for (const key of ["allowExtraUsage", "claudeHooks", "autoMemoryEnabled", "claudeOutputStyle", "strictMcpConfig"] as const) {
 		if (p[key] !== undefined && typeof p[key] !== "boolean") {
 			const fallback = key === "strictMcpConfig";
 			warn(`claude-bridge: invalid provider.${key}: expected a boolean, using ${fallback}`);
@@ -163,9 +167,9 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 		warn('claude-bridge: invalid provider.cacheWarming, using "subscription"');
 		delete p.cacheWarming;
 	}
-	if (p.plan !== undefined && p.plan !== "pro" && p.plan !== "max") {
-		warn('claude-bridge: invalid provider.plan, using "pro"');
-		delete p.plan;
+	if (p.exposeWindows !== undefined && p.exposeWindows !== "both" && p.exposeWindows !== "1m" && p.exposeWindows !== "200k") {
+		warn('claude-bridge: invalid provider.exposeWindows, using "both"');
+		delete p.exposeWindows;
 	}
 	for (const key of ["name", "label", "description", "defaultModel"] as const) {
 		if (a[key] !== undefined && typeof a[key] !== "string") {
@@ -197,7 +201,7 @@ export function validateConfig(config: Config, warn: (msg: string) => void = con
 }
 
 const PLUGIN_SETTINGS_NAME = "omp-agent-sdk-bridge";
-const UI_PROVIDER_KEYS = ["allowExtraUsage", "promptCacheTtl", "plan", "longContextExtraUsage"] as const;
+const UI_PROVIDER_KEYS = ["allowExtraUsage", "promptCacheTtl", "exposeWindows", "contextWindow"] as const;
 
 /**
  * OMP's native Settings → Plugins editor stores these common provider controls in

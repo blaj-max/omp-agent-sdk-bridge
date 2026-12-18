@@ -1,9 +1,8 @@
 {
   "provider": {
     "allowExtraUsage": false,
-    "plan": "pro",
+    "exposeWindows": "both",
     "contextWindow": "auto",
-    "longContextExtraUsage": false,
     "personaAs": "outputStyle",
     "forward": {
       "personality": true,
