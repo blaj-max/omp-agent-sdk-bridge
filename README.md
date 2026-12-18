@@ -48,25 +48,6 @@ The bridge doesn't offer its own login. Settings live in OMP's **Settings → Pl
 
 Requires OMP 19.3.0 or newer and a working Claude Code login.
 
-## Terms of Service: what this does and doesn't do
-
-The project aims to follow Anthropic's published terms. The custom entrypoint below is an undocumented experimental setting; Anthropic has not confirmed whether custom labels are supported or how they affect usage-limit weighting.
-
-| | |
-| --- | --- |
-| **Uses the official Agent SDK and the unmodified Claude Code binary** | Anthropic's [legal & compliance page](https://code.claude.com/docs/en/legal-and-compliance) explicitly allows *"an end user signing in to the unmodified Claude Code binary with their own Claude subscription"*. Its [plan article](https://support.claude.com/en/articles/15036540-use-the-claude-agent-sdk-with-your-claude-plan) (updated October 30, 2026) says Agent SDK usage signed in with your plan draws from your subscription limits. |
-| **Never touches credentials** | Login happens in Claude Code (`claude` → `/login`) through Anthropic's own flow. The bridge never reads, stores or forwards tokens, and sends nothing through a proxy: Claude Code talks to Anthropic directly. |
-| **Does not modify Claude Code authentication** | The bridge does not delete credentials or strip authentication variables from Claude Code's environment. It only forwards prompts after SDK metadata confirms a first-party Claude subscription. If an API key or alternate gateway is active, it refuses the request. Use OMP's native Anthropic provider for API-key usage. |
-| **Honest client identity** | Requests carry `cc_entrypoint=omp-agent-sdk-bridge` and `CLAUDE_AGENT_SDK_CLIENT_APP=omp-agent-sdk-bridge/<version>`. The bridge identifies itself by its own name; it does not impersonate `cli`, `opencode` or another application. |
-| **Forwards your words as written** | Earlier versions rewrote "omp" → "environment" and `~/.omp` → `~/.claude` in your AGENTS.md. This fork forwards your content verbatim. |
-| **Extra Usage guard** | If Anthropic classifies a request as Extra Usage, the bridge reports it and (by default) stops. OMP's harness instructions are omitted because Claude Code's preset already supplies the agent framework, not to rewrite user content or conceal the host application. |
-| **Entrypoint compatibility override** | The bridge sets the child process's `CLAUDE_CODE_ENTRYPOINT` to its own application name. This variable is not documented as a public integration setting by Anthropic. Community reports associate default `sdk-ts` / `sdk-cli` labels with faster subscription-limit consumption; Anthropic has not confirmed the cause, intended weighting, or whether custom labels are supported. |
-| **Documented interfaces otherwise** | Claude Code is configured through documented SDK options, CLI flags, settings and environment variables, with the single explicit `CLAUDE_CODE_ENTRYPOINT` identity override described above. |
-| **For personal use** | The terms forbid *developers* offering claude.ai login to *their users*, or routing requests through other people's plans. Use this with your own login on your own machine. Don't host it for others or share a login. |
-
-Usage limits on Pro/Max/Ultra *"assume ordinary, individual usage of Claude Code and the Agent SDK"*. This fork is intended for your own local, interactive use with your own Claude login. It does not implement a hosted login, share credentials or provide an API-key billing mode. For API-key usage, use OMP's native Anthropic provider.
-
-
 **Using it within the terms in OMP**
 
 - Log in to Claude Code itself once using your own account (`claude auth login`, or `claude` then `/login`). The bridge reuses that saved login through the unmodified Claude Code binary. It does not have a separate OMP login flow.
