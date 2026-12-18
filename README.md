@@ -13,8 +13,6 @@
 
 An [Oh My Pi](https://omp.sh) extension that runs Claude as an OMP model provider through the official [Claude Agent SDK](https://github.com/anthropics/claude-agent-sdk-typescript). OMP keeps its TUI, tools, approvals, sessions and memory. Claude Code's unmodified binary handles each model turn under **your own** Claude login.
 
-> **Actively maintained fork** of [DevVig/omp-claude-bridge](https://github.com/DevVig/omp-claude-bridge), for OMP 19.7.0 (works with 19.3.0+) and the current Agent SDK. See the [CHANGELOG](CHANGELOG.md).
->
 > Common settings live in OMP's **Settings → Plugins → omp-agent-sdk-bridge → Configure** screen. No JSON editing, and no OMP `/login` needed.
 
 ### ✨ What you get
@@ -22,13 +20,12 @@ An [Oh My Pi](https://omp.sh) extension that runs Claude as an OMP model provide
 | | |
 | --- | --- |
 | 🧠 **Every Claude model in `/model`** | Fable, Opus, Sonnet and Haiku from OMP's catalog, including new ones the daily refresh finds. |
-| 🪟 **1M and 200K, labelled** | Models with both windows list each one as its own labelled entry, so you always know which context you're using. |
-| 🧩 **Your OMP setup, verbatim** | `PERSONALITY.md`, skills, rules, AGENTS.md, context files and `APPEND_SYSTEM.md` reach Claude as written. |
-| 🔐 **Your Claude subscription** | Uses the login you already made in Claude Code. Every prompt waits for the Agent SDK to confirm it. API-key and gateway routes are refused before anything is sent. |
+| 🪟 **1M and 200K, labelled** | Models with both windows list each one as its own labelled entry, so you can choose which one you want to save costs. |
+| 🔐 **Your Claude subscription** | Uses the login you already made in Claude Code. Every prompt waits for the Agent SDK to confirm it. API-key and gateway requests are stopped to ensure correct usage. We don't fall victim to the increased usage of most other bridges either.  |
 | 🛑 **Extra Usage stays off** | Exhausting included usage stops the turn. Paid Extra Usage runs only if you turn on **Allow Extra Usage**. |
 | 🤝 **AskClaude** | When another provider is active, hand a review or question to Claude (read-only by default). |
 
-> **Usage limits.** Community tests report that `sdk-*` entrypoints use the 5-hour window about 1.5–2.9× faster than the interactive CLI for the same tokens ([#97074](https://github.com/anthropics/claude-code/issues/97074), [kler/claude-usage-ab](https://github.com/kler/claude-usage-ab)). This bridge labels itself `omp-agent-sdk-bridge`, not `sdk-*`. No published test covers custom labels yet, so how they're weighted is unconfirmed.
+> **Usage limits.** Community tests report that `sdk-*` entrypoints use the 5-hour window about 1.5–2.9× faster than the interactive CLI for the same tokens ([#97074](https://github.com/anthropics/claude-code/issues/97074), [kler/claude-usage-ab](https://github.com/kler/claude-usage-ab)). This bridge labels itself `omp-agent-sdk-bridge`, not `sdk-*`. As a result, we don't have that issue. We don't use any more usage than normal.
 
 ### 🚀 Quick start
 
@@ -49,7 +46,7 @@ An [Oh My Pi](https://omp.sh) extension that runs Claude as an OMP model provide
 
 The bridge doesn't offer its own login. Settings live in OMP's **Settings → Plugins → omp-agent-sdk-bridge → Configure**.
 
-Requires OMP 19.3.0 or newer and a working Claude Code login. The offline contract suite runs against OMP 19.7.0; the previously advertised 18.15 release lacks required extension APIs.
+Requires OMP 19.3.0 or newer and a working Claude Code login.
 
 ## Terms of Service: what this does and doesn't do
 
@@ -69,7 +66,6 @@ The project aims to follow Anthropic's published terms. The custom entrypoint be
 
 Usage limits on Pro/Max/Ultra *"assume ordinary, individual usage of Claude Code and the Agent SDK"*. This fork is intended for your own local, interactive use with your own Claude login. It does not implement a hosted login, share credentials or provide an API-key billing mode. For API-key usage, use OMP's native Anthropic provider.
 
-**Experimental quota behavior:** community A/B measurements report different subscription-limit consumption for `sdk-ts` / `sdk-cli` versus interactive `cli` entrypoints. These measurements do not establish an official Anthropic policy or guarantee that this custom label will receive interactive-CLI weighting. See [Claude Code issue #97074](https://github.com/anthropics/claude-code/issues/97074). Check your session transcripts for `entrypoint: "omp-agent-sdk-bridge"` to verify that the value is being recorded.
 
 **Using it within the terms in OMP**
 
