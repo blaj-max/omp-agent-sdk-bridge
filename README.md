@@ -28,6 +28,8 @@ An [Oh My Pi](https://omp.sh) extension that runs Claude as an OMP model provide
 | 🛑 **Extra Usage stays off** | Exhausting included usage stops the turn. Paid Extra Usage runs only if you turn on **Allow Extra Usage**. |
 | 🤝 **AskClaude** | When another provider is active, hand a review or question to Claude (read-only by default). |
 
+> **Usage limits.** Community tests report that `sdk-*` entrypoints use the 5-hour window about 1.5–2.9× faster than the interactive CLI for the same tokens ([#97074](https://github.com/anthropics/claude-code/issues/97074), [kler/claude-usage-ab](https://github.com/kler/claude-usage-ab)). This bridge labels itself `omp-agent-sdk-bridge`, not `sdk-*`. No published test covers custom labels yet, so how they're weighted is unconfirmed.
+
 ### 🚀 Quick start
 
 1. Install Claude Code and sign in with your Claude subscription:
