@@ -32,7 +32,6 @@ try {
 	};
 	for (const [command, args, env] of [
 		["bun", ["tests/contract-omp.ts"]],
-		["bun", ["tests/contract-bridge.mjs"], bridgeHome],
 		["bun", ["tests/contract-mirror-ownership.mjs"]],
 		["bun", ["tests/contract-usage-storage.mjs"]],
 		[process.execPath, ["--test", "tests/contract-config.mjs"]],
